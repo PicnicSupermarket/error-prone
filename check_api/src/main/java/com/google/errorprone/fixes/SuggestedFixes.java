@@ -36,7 +36,6 @@ import static java.lang.Math.max;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toCollection;
-
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Joiner;
 import com.google.common.base.Objects;
@@ -160,6 +159,7 @@ import javax.tools.JavaFileObject.Kind;
 import javax.tools.SimpleJavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import org.jspecify.annotations.Nullable;
+import com.google.common.base.Verify;
 
 /// Factories for constructing [Fix]es.
 public final class SuggestedFixes {
@@ -1514,6 +1514,17 @@ public final class SuggestedFixes {
         if (SOURCE_TARGET_OPTIONS.contains(key) && originalOptions.isSet("--release")) {
           // javac does not allow -source and -target to be specified explicitly when --release is,
           // but does add them in response to passing --release. Here we invert that operation.
+          continue;
+        }
+        if (key.equals("-Xlint")
+            || key.equals("-Xlint:")
+            || key.equals("-Xdoclint")
+            || key.equals("-Xdoclint:")
+            || key.equals("-Xdoclint/package:")
+            || key.equals("--doclint-format")) {
+          // For unknown reasons retaining -Xdoclint:reference here can cause an NPE; see #849. Since
+          // suggested fixes are unlikely to introduce lint errors that cannot be fixed manually, here
+          // we disable all lint checks. This _may_ also speed up compilation.
           continue;
         }
         options.put(key, value);
