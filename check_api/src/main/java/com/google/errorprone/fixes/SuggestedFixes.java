@@ -160,6 +160,7 @@ import javax.tools.SimpleJavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import org.jspecify.annotations.Nullable;
 import com.google.common.base.Verify;
+import com.sun.tools.javac.util.Log;
 
 /// Factories for constructing [Fix]es.
 public final class SuggestedFixes {
@@ -1397,6 +1398,15 @@ public final class SuggestedFixes {
       fixCompiler = FixCompiler.create(fix, state);
     } catch (IOException e) {
       return false;
+    }
+
+    if (Options.instance(state.context).isSet("-verbose")) {
+      JCCompilationUnit compilationUnit = (JCCompilationUnit) state.getPath().getCompilationUnit();
+      Log.instance(state.context)
+          .printVerbose(
+              "error.prone.compiles.with.fix",
+              fix.toString(compilationUnit),
+              compilationUnit.sourcefile);
     }
 
     Result compilationResult = fixCompiler.compile(extraOptions);
