@@ -49,7 +49,14 @@ import com.sun.source.tree.MethodInvocationTree;
 import com.sun.source.tree.NewClassTree;
 import com.sun.source.tree.Tree;
 import com.sun.tools.javac.code.Type;
+import com.sun.tools.javac.code.TypeTag;
+import com.sun.tools.javac.tree.JCTree.JCMethodInvocation;
+import java.text.MessageFormat;
+import java.text.NumberFormat;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.safere.Pattern;
@@ -121,6 +128,10 @@ public class DefaultLocale extends BugChecker
 
   private static final Supplier<Type> PRINTSTREAM =
       ClassName.of("java.io.PrintStream").asTypeSupplier();
+
+  private static final Supplier<Type> NUMBER = ClassName.of("java.lang.Number").asTypeSupplier();
+
+  private static final Supplier<Type> DATE = ClassName.of("java.util.Date").asTypeSupplier();
 
   private static final ImmutableList<Supplier<Type>> PATTERN_AND_ARGS =
       ImmutableList.of(Suppliers.STRING_TYPE, Suppliers.arrayOf(Suppliers.OBJECT_TYPE));
@@ -437,7 +448,7 @@ public class DefaultLocale extends BugChecker
   private Description handleMessageFormatFormat(MethodInvocationTree tree, VisitorState state) {
     var pattern = tree.getArguments().getFirst();
     var arguments = tree.getArguments().stream().skip(1).collect(toImmutableList());
-    if (!shouldRefactorStringFormat(pattern, arguments, state)) {
+    if (!shouldRefactorMessageFormat(pattern, arguments, state)) {
       return NO_MATCH;
     }
     var description = buildDescription(tree);
@@ -448,6 +459,39 @@ public class DefaultLocale extends BugChecker
         messageFormatFormatFix(
             tree, pattern, arguments, state, LocaleFix.DEFAULT_FORMAT_LOCALE_FIX));
     return description.build();
+  }
+
+  /// Should only refactor MessageFormat.format() invocations that perform locale-dependent
+  /// formatting, i.e. those with an explicit format (such as `{0,number}`) or an argument that is
+  /// known to be a number or date. Patterns that aren't compile-time constants are excluded from
+  /// refactoring.
+  private static boolean shouldRefactorMessageFormat(
+      ExpressionTree pattern, List<? extends ExpressionTree> arguments, VisitorState state) {
+    String patternValue = ASTHelpers.constValue(pattern, String.class);
+    if (patternValue == null) {
+      return false;
+    }
+    MessageFormat messageFormat;
+    try {
+      messageFormat = new MessageFormat(patternValue, Locale.ROOT);
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
+    // Give number and date arguments an explicit format; a no-op for unreferenced arguments.
+    for (int i = 0; i < arguments.size(); i++) {
+      if (isNumberOrDate(arguments.get(i), state)) {
+        messageFormat.setFormatByArgumentIndex(i, NumberFormat.getInstance(Locale.ROOT));
+      }
+    }
+    return Arrays.stream(messageFormat.getFormats()).anyMatch(Objects::nonNull);
+  }
+
+  private static boolean isNumberOrDate(ExpressionTree tree, VisitorState state) {
+    Type type = state.getTypes().boxedTypeOrType(ASTHelpers.getType(tree));
+    // The null type is a subtype of all reference types.
+    return !type.hasTag(TypeTag.BOT)
+        && (ASTHelpers.isSubtype(type, NUMBER.get(state), state)
+            || ASTHelpers.isSubtype(type, DATE.get(state), state));
   }
 
   /// Should only refactor String.format() and similar methods' invocations where specifiers aren't
@@ -492,10 +536,14 @@ public class DefaultLocale extends BugChecker
       VisitorState state,
       LocaleFix localeFix) {
     var fix = SuggestedFix.builder().setShortDescription(localeFix.title());
+    // Unlike the static method, the instance method isn't variadic.
+    boolean isVarargsCall = ((JCMethodInvocation) tree).varargsElement != null;
     fix.replace(
         tree,
         String.format(
-            "new %s(%s, %s).format(%s)",
+            isVarargsCall
+                ? "new %s(%s, %s).format(new Object[] {%s})"
+                : "new %s(%s, %s).format(%s)",
             SuggestedFixes.qualifyType(state, fix, "java.text.MessageFormat"),
             state.getSourceForNode(pattern),
             localeFix.replacement(fix, state),

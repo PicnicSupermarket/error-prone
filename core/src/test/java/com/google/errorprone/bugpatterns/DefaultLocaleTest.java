@@ -100,8 +100,6 @@ class Test {
     pw.printf("%d", 42);
     // BUG: Diagnostic contains: String.format(Locale.getDefault(FORMAT), "%d", 42);
     String.format("%d", 42);
-    // BUG: Diagnostic contains: new MessageFormat("%d", Locale.getDefault(FORMAT)).format(42);
-    MessageFormat.format("%d", 42);
   }
 }
 """)
@@ -132,11 +130,109 @@ class Test {
             "    String.format(\"%s\", s);",
             "    String.format(\"%c\", i);",
             "    String.format(\"%1$s %<h %<b\", b);",
-            "    MessageFormat.format(\"%s\", s);",
             // Let non-constants pass
             "    String.format(s, 42);",
             "  }",
             "}")
+        .doTest();
+  }
+
+  @Test
+  public void messageFormatFormat() {
+    compilationHelper
+        .addSourceLines(
+            "Test.java",
+            """
+            import java.text.MessageFormat;
+            import java.util.Date;
+
+            class Test {
+              static final String PATTERN = "{0}";
+
+              <T extends Number> void f(Object o, Integer i, Date d, T t) {
+                // BUG: Diagnostic contains: Locale.getDefault(FORMAT)
+                MessageFormat.format("{0,number}", o);
+                // BUG: Diagnostic contains: Locale.getDefault(FORMAT)
+                MessageFormat.format("{0} {1,date,short}", o, o);
+                // BUG: Diagnostic contains: Locale.getDefault(FORMAT)
+                MessageFormat.format("{0,number} {0}", o);
+                // BUG: Diagnostic contains: Locale.getDefault(FORMAT)
+                MessageFormat.format("{0}", 42);
+                // BUG: Diagnostic contains: Locale.getDefault(FORMAT)
+                MessageFormat.format("{0}", i);
+                // BUG: Diagnostic contains: Locale.getDefault(FORMAT)
+                MessageFormat.format("{1}", o, i);
+                // BUG: Diagnostic contains: Locale.getDefault(FORMAT)
+                MessageFormat.format("{0}", d);
+                // BUG: Diagnostic contains: Locale.getDefault(FORMAT)
+                MessageFormat.format("{0}", t);
+                // BUG: Diagnostic contains: Locale.getDefault(FORMAT)
+                MessageFormat.format(PATTERN, 42);
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
+  public void messageFormatFormat_negative() {
+    compilationHelper
+        .addSourceLines(
+            "Test.java",
+            """
+            import java.text.MessageFormat;
+            import java.util.Formattable;
+
+            class Test {
+              void f(String s, Object o, Object[] array, Formattable f) {
+                MessageFormat.format("{0} {1}", s, o);
+                MessageFormat.format("{0} {1}", 'c', true);
+                MessageFormat.format("{0} {1} {2}", s, null, (null));
+                MessageFormat.format("{0}", array);
+                // Not a `java.util.Formatter` format string
+                MessageFormat.format("{0}%", s);
+                MessageFormat.format("{0}", f);
+                // Unused arguments
+                MessageFormat.format("'{0}'", 42);
+                MessageFormat.format("{1}", 42, s);
+                // Invalid pattern
+                MessageFormat.format("{", 42);
+                // Let non-constants pass
+                MessageFormat.format(s, 42);
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
+  public void messageFormatFormat_refactoring() {
+    refactoringTest()
+        .addInputLines(
+            "Test.java",
+            """
+            import java.text.MessageFormat;
+
+            class Test {
+              void f(String s, Object[] array) {
+                MessageFormat.format("{0} {1}", s, 42);
+                MessageFormat.format("{0,number}", array);
+              }
+            }
+            """)
+        .addOutputLines(
+            "Test.java",
+            """
+            import java.text.MessageFormat;
+            import java.util.Locale;
+
+            class Test {
+              void f(String s, Object[] array) {
+                new MessageFormat("{0} {1}", Locale.ROOT).format(new Object[] {s, 42});
+                new MessageFormat("{0,number}", Locale.ROOT).format(array);
+              }
+            }
+            """)
         .doTest();
   }
 
@@ -450,7 +546,7 @@ class Test {
 
             class Test {
               void f() throws Exception {
-                MessageFormat.format("%d", 42);
+                MessageFormat.format("{0}", 42);
               }
             }
             """)
@@ -462,7 +558,7 @@ class Test {
 
             class Test {
               void f() throws Exception {
-                new MessageFormat("%d", Locale.ROOT).format(42);
+                new MessageFormat("{0}", Locale.ROOT).format(new Object[] {42});
               }
             }
             """)
@@ -479,7 +575,7 @@ class Test {
 
             class Test {
               void f() throws Exception {
-                MessageFormat.format("%d", 42);
+                MessageFormat.format("{0}", 42);
               }
             }
             """)
@@ -493,7 +589,7 @@ class Test {
 
             class Test {
               void f() throws Exception {
-                new MessageFormat("%d", Locale.getDefault(FORMAT)).format(42);
+                new MessageFormat("{0}", Locale.getDefault(FORMAT)).format(new Object[] {42});
               }
             }
             """)
