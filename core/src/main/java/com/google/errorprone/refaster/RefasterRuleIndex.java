@@ -17,6 +17,7 @@
 package com.google.errorprone.refaster;
 
 import static com.google.common.base.Preconditions.checkNotNull;
+import static com.google.errorprone.util.ASTHelpers.hasExplicitSource;
 import static com.google.errorprone.util.ASTHelpers.stringContainsComments;
 
 import com.google.common.annotations.VisibleForTesting;
@@ -866,6 +867,15 @@ public final class RefasterRuleIndex<K> {
       } finally {
         currentSuppression = prevSuppression;
       }
+    }
+
+    @Override
+    public Void visitAnnotation(AnnotationTree node, Context context) {
+      // See `RefasterScanner#visitAnnotation`.
+      if (!hasExplicitSource(node, matchContext.compilationUnit())) {
+        return null;
+      }
+      return super.visitAnnotation(node, context);
     }
 
     @Override

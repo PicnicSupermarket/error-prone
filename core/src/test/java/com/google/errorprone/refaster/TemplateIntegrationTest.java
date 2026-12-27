@@ -1342,6 +1342,67 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
   }
 
   @Test
+  public void recordComponentAnnotations() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "TimesTwoTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+
+                public class TimesTwoTemplate {
+                  @BeforeTemplate
+                  int before(int i) {
+                    return i * 2;
+                  }
+
+                  @AfterTemplate
+                  int after(int i) {
+                    return i << 1;
+                  }
+                }
+                """));
+
+    expectTransforms(
+        transformer,
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              static final int X = 1;
+
+              @interface Foo {
+                int value();
+              }
+
+              record Implicit(@Foo(X * 2) int v) {}
+
+              record Compact(@Foo(X * 2) int v) {
+                Compact {}
+              }
+            }
+            """),
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              static final int X = 1;
+
+              @interface Foo {
+                int value();
+              }
+
+              record Implicit(@Foo(X << 1) int v) {}
+
+              record Compact(@Foo(X << 1) int v) {
+                Compact {}
+              }
+            }
+            """));
+  }
+
+  @Test
   public void qualifiedNewClassEnclosingPrecedence() throws IOException {
     CodeTransformer templateNewClass =
         extractRefasterRule(

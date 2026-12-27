@@ -46,6 +46,7 @@ import com.google.errorprone.VisitorState;
 import com.google.errorprone.annotations.InlineMe;
 import com.google.errorprone.dataflow.nullnesspropagation.Nullness;
 import com.google.errorprone.dataflow.nullnesspropagation.NullnessAnalysis;
+import com.google.errorprone.fixes.ErrorProneEndPosTable;
 import com.google.errorprone.matchers.JUnitMatchers;
 import com.google.errorprone.matchers.Matcher;
 import com.google.errorprone.matchers.TestNgMatchers;
@@ -2207,8 +2208,13 @@ public final class ASTHelpers {
 
   /// Returns whether the given tree has an explicit source code representation.
   public static boolean hasExplicitSource(Tree tree, VisitorState state) {
+    return hasExplicitSource(tree, state.getPath().getCompilationUnit());
+  }
+
+  /// Returns whether the given tree has an explicit source code representation.
+  public static boolean hasExplicitSource(Tree tree, CompilationUnitTree unit) {
     int pos = getStartPosition(tree);
-    int endPos = state.getEndPosition(tree);
+    int endPos = ErrorProneEndPosTable.getEndPosition(tree, unit);
     return pos != Position.NOPOS && endPos != Position.NOPOS && pos < endPos;
   }
 

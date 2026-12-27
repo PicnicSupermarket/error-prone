@@ -2530,6 +2530,36 @@ public final class RefasterRuleIndexTest extends CompilerBasedTest {
   }
 
   @Test
+  public void recordComponentAnnotation_matchesOnlyExplicitSource() {
+    ImmutableList<RefasterRule<?, ?>> rules =
+        extractRules(
+            forSourceLines(
+                "TimesTwoTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                public class TimesTwoTemplate {
+                  @BeforeTemplate int before(int i) { return i * 2; }
+                  @AfterTemplate int after(int i) { return i << 1; }
+                }
+                """));
+
+    JavaFileObject target =
+        forSourceLines(
+            "RecordTarget",
+            """
+            public class RecordTarget {
+              static final int X = 1;
+              @interface Foo { int value(); }
+              record R(@Foo(X * 2) int v) {}
+            }
+            """);
+
+    ImmutableList<RecordedMatch> matches = assertIndexedMatchesBaseline(rules, target);
+    assertThat(matches).hasSize(1);
+  }
+
+  @Test
   public void sharedClassResolution_resolvesValidAndRejectsMissingClassesConsistently()
       throws Exception {
     JavaFileObject target =

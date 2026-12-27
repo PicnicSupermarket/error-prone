@@ -16,6 +16,7 @@
 
 package com.google.errorprone.refaster;
 
+import static com.google.errorprone.util.ASTHelpers.hasExplicitSource;
 import static com.google.errorprone.util.ASTHelpers.stringContainsComments;
 
 import com.google.auto.value.AutoValue;
@@ -25,6 +26,7 @@ import com.google.errorprone.fixes.ErrorPronePosition;
 import com.google.errorprone.fixes.SuggestedFix;
 import com.google.errorprone.matchers.Description;
 import com.google.errorprone.util.ASTHelpers;
+import com.sun.source.tree.AnnotationTree;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.DoWhileLoopTree;
 import com.sun.source.tree.IfTree;
@@ -101,6 +103,17 @@ abstract class RefasterScanner<M extends TemplateMatch, T extends Template<M>>
       return null;
     }
     return super.visitVariable(node, context);
+  }
+
+  @Override
+  public Void visitAnnotation(AnnotationTree node, Context context) {
+    // `javac` copies record component annotations to other elements, without end positions. On JDK
+    // 27+ expressions inside such a copy may nonetheless appear to have one, so check the
+    // annotation itself.
+    if (!hasExplicitSource(node, compilationUnit())) {
+      return null;
+    }
+    return super.visitAnnotation(node, context);
   }
 
   @Override
