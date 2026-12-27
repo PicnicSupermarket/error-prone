@@ -72,6 +72,12 @@ public final class ErrorProneOptions {
   private static final String RECORD_TIMINGS = "-XepRecordTimings";
   private static final String ARGUMENT_FILE_PREFIX = "@";
 
+  /// The `serialVersionUID` of `AutoValue_UNewClass` prior to Error Prone 2.54.0.
+  ///
+  /// The class has since gained a field, so [#fieldsMatch] does not hold for Refaster rules
+  /// compiled by those versions. Deserialization leaves the new field `null`.
+  private static final long LEGACY_NEW_CLASS_SERIAL_VERSION_UID = 885105842338735092L;
+
   /// see [javax.tools.OptionChecker#isSupportedOption(String)]
   public static int isSupportedOption(String option) {
     boolean isSupported =
@@ -484,6 +490,12 @@ public final class ErrorProneOptions {
                             Files.newInputStream(FileSystems.getDefault().getPath(path));
                         ObjectInputStream ois =
                             new ObjectInputStream(in) {
+                              @Override
+                              public long readLong() throws IOException {
+                                long value = super.readLong();
+                                return value == LEGACY_NEW_CLASS_SERIAL_VERSION_UID ? 0 : value;
+                              }
+
                               @Override
                               protected ObjectStreamClass readClassDescriptor()
                                   throws IOException, ClassNotFoundException {

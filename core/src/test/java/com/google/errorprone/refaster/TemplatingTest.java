@@ -454,7 +454,13 @@ public class TemplatingTest extends CompilerBasedTest {
     assertThat(UTemplater.createTemplate(context, getMethodDeclaration("example")))
         .isEqualTo(
             ExpressionTemplate.create(
-                UNewClass.create(UClassIdent.create("java.lang.String"), ULiteral.stringLit("foo")),
+                UNewClass.create(
+                    null,
+                    ImmutableList.of(),
+                    UClassIdent.create("java.lang.String"),
+                    ImmutableList.of(ULiteral.stringLit("foo")),
+                    null,
+                    UMethodType.create(UPrimitiveType.VOID, UClassType.create("java.lang.String"))),
                 UClassType.create("java.lang.String")));
   }
 
@@ -677,8 +683,16 @@ public class TemplatingTest extends CompilerBasedTest {
                     UTypeApply.create("java.util.List", UTypeVarIdent.create("E")),
                     UClassType.create("java.util.List", UTypeVar.create("E")),
                     UNewClass.create(
+                        null,
+                        ImmutableList.of(),
                         UTypeApply.create("java.util.ArrayList", UTypeVarIdent.create("E")),
-                        UFreeIdent.create("collection"))),
+                        ImmutableList.of(UFreeIdent.create("collection")),
+                        null,
+                        UMethodType.create(
+                            UPrimitiveType.VOID,
+                            UClassType.create(
+                                "java.util.Collection",
+                                UWildcardType.create(BoundKind.EXTENDS, UTypeVar.create("E")))))),
                 UExpressionStatement.create(
                     UMethodInvocation.create(
                         UStaticIdent.create(
@@ -709,7 +723,13 @@ public class TemplatingTest extends CompilerBasedTest {
         .isEqualTo(
             BlockTemplate.create(
                 UThrow.create(
-                    UNewClass.create(UClassIdent.create("java.lang.IllegalArgumentException")))));
+                    UNewClass.create(
+                        null,
+                        ImmutableList.of(),
+                        UClassIdent.create("java.lang.IllegalArgumentException"),
+                        ImmutableList.of(),
+                        null,
+                        UMethodType.create(UPrimitiveType.VOID)))));
   }
 
   @Test
@@ -843,7 +863,8 @@ public class TemplatingTest extends CompilerBasedTest {
                                                     UMethodType.create(
                                                         UPrimitiveType.INT,
                                                         UClassType.create("java.lang.String"))),
-                                                ULocalVarIdent.create("b")))))))))));
+                                                ULocalVarIdent.create("b")))))),
+                            null)))));
   }
 
   @Test

@@ -278,6 +278,124 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
   }
 
   @Test
+  public void constructorMatchesExactOverload() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "ConstructorTemplate",
+                """
+                import com.google.common.collect.Sets;
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import java.util.Collection;
+                import java.util.TreeSet;
+
+                public class ConstructorTemplate {
+                  @BeforeTemplate
+                  TreeSet<String> before(Collection<String> collection) {
+                    return new TreeSet<>(collection);
+                  }
+
+                  @AfterTemplate
+                  TreeSet<String> after(Collection<String> collection) {
+                    return Sets.newTreeSet(collection);
+                  }
+                }
+                """));
+
+    expectTransforms(
+        transformer,
+        forSourceString(
+            "Example",
+            """
+            import java.util.List;
+            import java.util.SortedSet;
+            import java.util.TreeSet;
+
+            class Example {
+              void test(List<String> list, SortedSet<String> sortedSet) {
+                TreeSet<String> s1 = new TreeSet<>(list);
+                TreeSet<String> s2 = new TreeSet<String>(list);
+                // These invoke `TreeSet(SortedSet)`, which retains the comparator of the given set.
+                TreeSet<String> s3 = new TreeSet<>(sortedSet);
+                TreeSet<String> s4 = new TreeSet<String>(sortedSet);
+              }
+            }
+            """),
+        forSourceString(
+            "Example",
+            """
+            import com.google.common.collect.Sets;
+            import java.util.List;
+            import java.util.SortedSet;
+            import java.util.TreeSet;
+
+            class Example {
+              void test(List<String> list, SortedSet<String> sortedSet) {
+                TreeSet<String> s1 = Sets.newTreeSet(list);
+                TreeSet<String> s2 = Sets.newTreeSet(list);
+                // These invoke `TreeSet(SortedSet)`, which retains the comparator of the given set.
+                TreeSet<String> s3 = new TreeSet<>(sortedSet);
+                TreeSet<String> s4 = new TreeSet<String>(sortedSet);
+              }
+            }
+            """));
+  }
+
+  @Test
+  public void placeholderArgumentMatchesExactConstructorOverload() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "PlaceholderTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+
+                public abstract class PlaceholderTemplate {
+                  @Placeholder
+                  abstract String placeholder(StringBuilder builder);
+
+                  @BeforeTemplate
+                  String before() {
+                    return placeholder(new StringBuilder(16));
+                  }
+
+                  @AfterTemplate
+                  String after() {
+                    return placeholder(new StringBuilder());
+                  }
+                }
+                """));
+
+    expectTransforms(
+        transformer,
+        forSourceString(
+            "Example",
+            """
+            abstract class Example {
+              abstract String concat(StringBuilder first, StringBuilder second);
+
+              String test() {
+                return concat(new StringBuilder(16), new StringBuilder("foo"));
+              }
+            }
+            """),
+        forSourceString(
+            "Example",
+            """
+            abstract class Example {
+              abstract String concat(StringBuilder first, StringBuilder second);
+
+              String test() {
+                return concat(new StringBuilder(), new StringBuilder("foo"));
+              }
+            }
+            """));
+  }
+
+  @Test
   public void anonymousClass() throws IOException {
     runTest("AnonymousClassTemplate");
   }

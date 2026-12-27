@@ -34,6 +34,7 @@ import com.google.errorprone.DescriptionListener;
 import com.google.errorprone.ErrorProneOptions;
 import com.sun.source.util.TreePath;
 import com.sun.tools.javac.util.Context;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InvalidClassException;
 import java.io.ObjectInputStream;
@@ -41,9 +42,12 @@ import java.io.ObjectOutputStream;
 import java.io.ObjectStreamClass;
 import java.io.Serializable;
 import java.lang.annotation.Annotation;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Objects;
+import java.util.zip.GZIPInputStream;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -149,6 +153,50 @@ public final class RefasterSerializationTest {
     }
 
     assertThat(loadRefasterRule(rulePath).get()).isEqualTo(transformer);
+  }
+
+  /// Verifies that a rule compiled by Error Prone 2.53.0 can still be loaded, even though
+  /// [UNewClass] has since gained a field.
+  @Test
+  public void errorProneOptionsLoadsConstructorInvocationCompiledByOlderVersion() throws Exception {
+    // The gzipped and Base64-encoded result of serializing the rule below using Error Prone 2.53.0.
+    var serializedRule =
+        """
+        H4sIAAAAAAAA/5VWXWgcVRS+mSahadoYNyQBiUYwrVk3O0PTHymhwWjTZnESMdmGQsR4M3t3O/HO3OmdOzERjAWL
+        RQX1weaxPgg+CYIoiK0viqAvRYo/DyoW9E38KYgYROu5d/42TWXGfZidvfd+557zfd857Fs/ozafo0MWc/QGYw1K
+        dMI54x5nLtE5qWNfEK5PBILNYxqQxdloaTagZHO69cdO5+8NDbWbqAvXYblKHI9iQXyBiiYENcKgBrw6zIUvSokl
+        jIrjBAIvUWLavhgzUSd2XSawsJkLyPvzIB+i2PerrAIA7FpkGnsQ57YlUmecJFmcQeuoxUR9ZwJM7bpNavGOQgtU
+        MJfxCjYodhvGnOC224AgBd+GQ0mQGewQGWeHifaINY/MY27LBMLgqxyVMshrpuzo2aP/fLfw7n4NoVUPiD/chA0r
+        1aNK9S0cDc0RuJXaT5PaccYdFH001LKAdhJKHOIKqKdnoamgR5aWIc7YqhfweEOXG3q08eqVU693+0WqcoFgLZDP
+        WG4jTK56nPg+KBYTdW76+x8G2Ph1ZYdmRSVRmol2kQQi0EizxulNRnyTcTK9ADTpT7ETvBHIcqugBZQ8nMcsoTt2
+        cSIC7kqgQPsyE5DnAHU7B92q24Q3Ua+ICt++Ca7Yn8Hkdv56T22Kz65uHpR6cHRvBj5GHbl8sfLMB6PrsaMO5XDU
+        9t45PbC8cfjsy5c0WdjOGjiqAbFlLXtyR4Uw/2lTkL/1SbJ2U8tFRjRR+4r0lOKuF/wqvzskMH3zsxlNvXnStGEB
+        02NvXLlwrXfqjuh+260JNKh09wPX8FnALWIITohRhcfQw3AAkmlTyYS5ZOsQ33W18ET/+RPn5kP17stCpfIPfjzy
+        5rXOcgQcygLKTB/7emX4xp/9FaX5Okd3ShCUpIcl6bIkPSkpVqGgLuhK58CkGzjNm55AXXPV2crMiUWzUp2cnTAF
+        QpKHPmD/QH72Q3tBUzzwzrPv3fhJ+1bx31MPKF17NJ7E0QQuZbVhOJblEB6LBnA8AJJWK2ZxliT03L6O8uDpD1/J
+        yzVAyIj20UtF2h33V34e0szd8ffb77J1GnaXBfMvTn9HjvTTOOS1A9cfH/0Ca6FY3amU4RkVsj1tGvlSTh49N223
+        qN+d4RZHo/kFniFPKUp3T50vbB6553cNtZmoA2/RBRYseeZBVlvLIXOo0TFiUZC5h7gWZT5UlLaJDLobZrhdgyuk
+        g3i0cmtPDGdpG9fwyZe/LbFvrIuSUwkeUHx5UuqD/9PyFZna4ufHXyzfzd4OZ44b/XnYK/NknklWCFVnY/EzB0Ua
+        +YWvfn1+I/hlKjTv3iygwpRKpT8+HbzwV1KdurgoHyO3MFDilT51bqjp9FYvlQVqlf9n5Pu4WvgXHH0aSUoKAAA=
+        """;
+    var rulePath = tempFolder.newFile().toPath();
+    try (var in =
+        new GZIPInputStream(
+            new ByteArrayInputStream(Base64.getMimeDecoder().decode(serializedRule)))) {
+      Files.write(rulePath, in.readAllBytes());
+    }
+
+    var stringType = UClassType.create("java.lang.String");
+    assertThat(loadRefasterRule(rulePath).get())
+        .isEqualTo(
+            RefasterRule.create(
+                "Rule",
+                ImmutableList.of(),
+                ImmutableList.of(
+                    ExpressionTemplate.create(
+                        UNewClass.create(UClassIdent.create("java.lang.String")), stringType)),
+                ImmutableList.of(ExpressionTemplate.create(ULiteral.stringLit(""), stringType)),
+                ImmutableClassToInstanceMap.of()));
   }
 
   private static final class DummyRefasterTransformer implements CodeTransformer, Serializable {
