@@ -123,6 +123,190 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
   }
 
   @Test
+  public void memberReferenceMatchesExactOverload() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "MethodReferenceTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import java.util.Objects;
+                import java.util.stream.Stream;
+
+                public class MethodReferenceTemplate<T> {
+                  @BeforeTemplate
+                  Stream<String> before(Stream<T> stream) {
+                    return stream.map(String::valueOf);
+                  }
+
+                  @AfterTemplate
+                  Stream<String> after(Stream<T> stream) {
+                    return stream.map(Objects::toString);
+                  }
+                }
+                """));
+
+    expectTransforms(
+        transformer,
+        forSourceString(
+            "Example",
+            """
+            import java.util.stream.Stream;
+
+            class Example {
+              void test(Stream<Object> objects, Stream<Integer> integers, Stream<char[]> arrays) {
+                Stream<String> s1 = objects.map(String::valueOf);
+                Stream<String> s2 = integers.map(String::valueOf);
+                // This references `String#valueOf(char[])`, rather than `String#valueOf(Object)`.
+                Stream<String> s3 = arrays.map(String::valueOf);
+              }
+            }
+            """),
+        forSourceString(
+            "Example",
+            """
+            import java.util.Objects;
+            import java.util.stream.Stream;
+
+            class Example {
+              void test(Stream<Object> objects, Stream<Integer> integers, Stream<char[]> arrays) {
+                Stream<String> s1 = objects.map(Objects::toString);
+                Stream<String> s2 = integers.map(Objects::toString);
+                // This references `String#valueOf(char[])`, rather than `String#valueOf(Object)`.
+                Stream<String> s3 = arrays.map(String::valueOf);
+              }
+            }
+            """));
+  }
+
+  @Test
+  public void constructorReferenceMatchesExactOverload() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "ConstructorReferenceTemplate",
+                """
+                import com.google.common.collect.Sets;
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import java.util.Collection;
+                import java.util.TreeSet;
+                import java.util.stream.Stream;
+
+                public class ConstructorReferenceTemplate<C extends Collection<String>> {
+                  @BeforeTemplate
+                  Stream<TreeSet<String>> before(Stream<C> stream) {
+                    return stream.map(TreeSet::new);
+                  }
+
+                  @AfterTemplate
+                  Stream<TreeSet<String>> after(Stream<C> stream) {
+                    return stream.map(Sets::newTreeSet);
+                  }
+                }
+                """));
+
+    expectTransforms(
+        transformer,
+        forSourceString(
+            "Example",
+            """
+            import java.util.List;
+            import java.util.SortedSet;
+            import java.util.TreeSet;
+            import java.util.stream.Stream;
+
+            class Example {
+              void test(Stream<List<String>> lists, Stream<SortedSet<String>> sortedSets) {
+                Stream<TreeSet<String>> s1 = lists.map(TreeSet::new);
+                // This references `TreeSet(SortedSet)`, rather than `TreeSet(Collection)`.
+                Stream<TreeSet<String>> s2 = sortedSets.map(TreeSet::new);
+              }
+            }
+            """),
+        forSourceString(
+            "Example",
+            """
+            import com.google.common.collect.Sets;
+            import java.util.List;
+            import java.util.SortedSet;
+            import java.util.TreeSet;
+            import java.util.stream.Stream;
+
+            class Example {
+              void test(Stream<List<String>> lists, Stream<SortedSet<String>> sortedSets) {
+                Stream<TreeSet<String>> s1 = lists.map(Sets::newTreeSet);
+                // This references `TreeSet(SortedSet)`, rather than `TreeSet(Collection)`.
+                Stream<TreeSet<String>> s2 = sortedSets.map(TreeSet::new);
+              }
+            }
+            """));
+  }
+
+  @Test
+  public void placeholderArgumentMatchesExactMemberReferenceOverload() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "PlaceholderTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+                import java.util.Objects;
+                import java.util.function.Function;
+
+                public abstract class PlaceholderTemplate {
+                  @Placeholder
+                  abstract String placeholder(Function<Object, String> function);
+
+                  @BeforeTemplate
+                  String before() {
+                    return placeholder(String::valueOf);
+                  }
+
+                  @AfterTemplate
+                  String after() {
+                    return placeholder(Objects::toString);
+                  }
+                }
+                """));
+
+    expectTransforms(
+        transformer,
+        forSourceString(
+            "Example",
+            """
+            import java.util.function.Function;
+            import java.util.function.IntFunction;
+
+            abstract class Example {
+              abstract String concat(Function<Object, String> first, IntFunction<String> second);
+
+              String test() {
+                return concat(String::valueOf, String::valueOf);
+              }
+            }
+            """),
+        forSourceString(
+            "Example",
+            """
+            import java.util.Objects;
+            import java.util.function.Function;
+            import java.util.function.IntFunction;
+
+            abstract class Example {
+              abstract String concat(Function<Object, String> first, IntFunction<String> second);
+
+              String test() {
+                return concat(Objects::toString, String::valueOf);
+              }
+            }
+            """));
+  }
+
+  @Test
   public void explicitTypesPreserved() throws IOException {
     runTest("ExplicitTypesPreservedTemplate");
   }

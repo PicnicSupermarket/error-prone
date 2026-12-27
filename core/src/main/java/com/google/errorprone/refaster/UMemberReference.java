@@ -23,6 +23,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.sun.source.tree.MemberReferenceTree;
 import com.sun.source.tree.TreeVisitor;
+import com.sun.tools.javac.code.Symbol;
 import com.sun.tools.javac.tree.JCTree.JCMemberReference;
 import org.jspecify.annotations.Nullable;
 
@@ -37,12 +38,14 @@ abstract class UMemberReference extends UExpression implements MemberReferenceTr
       ReferenceMode mode,
       UExpression qualifierExpression,
       CharSequence name,
-      @Nullable Iterable<? extends UExpression> typeArguments) {
+      @Nullable Iterable<? extends UExpression> typeArguments,
+      @Nullable UType memberType) {
     return new AutoValue_UMemberReference(
         mode,
         qualifierExpression,
         StringName.of(name),
-        (typeArguments == null) ? null : ImmutableList.copyOf(typeArguments));
+        (typeArguments == null) ? null : ImmutableList.copyOf(typeArguments),
+        memberType);
   }
 
   @Override
@@ -57,10 +60,16 @@ abstract class UMemberReference extends UExpression implements MemberReferenceTr
 
   @Override
   public Choice<Unifier> visitMemberReference(MemberReferenceTree node, Unifier unifier) {
+    // Trees synthesized by `PlaceholderUnificationVisitor` do not have a symbol.
+    Symbol symbol = ((JCMemberReference) node).sym;
     return Choice.condition(getMode() == node.getMode(), unifier)
         .flatMap(unifications(getQualifierExpression(), node.getQualifierExpression()))
         .flatMap(unifications(getName(), node.getName()))
-        .flatMap(unifications(getTypeArguments(), node.getTypeArguments()));
+        .flatMap(unifications(getTypeArguments(), node.getTypeArguments()))
+        .flatMap(
+            getMemberType() == null
+                ? Choice::of
+                : unifications(getMemberType(), symbol == null ? null : symbol.asType()));
   }
 
   @Override
@@ -96,4 +105,10 @@ abstract class UMemberReference extends UExpression implements MemberReferenceTr
 
   @Override
   public abstract @Nullable ImmutableList<UExpression> getTypeArguments();
+
+  /// The type of the referenced method or constructor, used to distinguish between overloads.
+  ///
+  /// This is `null` for rules compiled by Error Prone versions that did not record this type. Such
+  /// rules match any overload.
+  abstract @Nullable UType getMemberType();
 }
