@@ -461,6 +461,113 @@ class Test {
   }
 
   @Test
+  public void printStream() {
+    refactoringTest()
+        .addInputLines(
+            "in/Test.java",
+            """
+            import java.io.File;
+            import java.io.FileNotFoundException;
+            import java.io.OutputStream;
+            import java.io.PrintStream;
+
+            class Test {
+              void f(OutputStream os, boolean autoFlush) throws FileNotFoundException {
+                PrintStream ps1 = new PrintStream(os);
+                PrintStream ps2 = new PrintStream(os, autoFlush);
+                PrintStream ps3 = new PrintStream("test");
+                PrintStream ps4 = new PrintStream(new File("test"));
+                PrintStream ps5 = new PrintStream(autoFlush ? (os == null ? ps1 : os) : ps1);
+              }
+            }
+            """)
+        .addOutputLines(
+            "out/Test.java",
+            """
+            import static java.nio.charset.StandardCharsets.UTF_8;
+
+            import java.io.File;
+            import java.io.FileNotFoundException;
+            import java.io.FileOutputStream;
+            import java.io.OutputStream;
+            import java.io.PrintStream;
+
+            class Test {
+              void f(OutputStream os, boolean autoFlush) throws FileNotFoundException {
+                PrintStream ps1 = new PrintStream(os, false, UTF_8);
+                PrintStream ps2 = new PrintStream(os, autoFlush, UTF_8);
+                PrintStream ps3 = new PrintStream(new FileOutputStream("test"), false, UTF_8);
+                PrintStream ps4 = new PrintStream(new FileOutputStream(new File("test")), false, UTF_8);
+                PrintStream ps5 = new PrintStream(autoFlush ? (os == null ? ps1 : os) : ps1, false, UTF_8);
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
+  public void printStreamDefaultCharset() {
+    refactoringTest()
+        .addInputLines(
+            "in/Test.java",
+            """
+            import java.io.OutputStream;
+            import java.io.PrintStream;
+
+            class Test {
+              void f(OutputStream os) throws Exception {
+                PrintStream ps1 = new PrintStream(os);
+                PrintStream ps2 = new PrintStream("test");
+              }
+            }
+            """)
+        .addOutputLines(
+            "out/Test.java",
+            """
+            import java.io.FileOutputStream;
+            import java.io.OutputStream;
+            import java.io.PrintStream;
+            import java.nio.charset.Charset;
+
+            class Test {
+              void f(OutputStream os) throws Exception {
+                PrintStream ps1 = new PrintStream(os, false, Charset.defaultCharset());
+                PrintStream ps2 =
+                    new PrintStream(new FileOutputStream("test"), false, Charset.defaultCharset());
+              }
+            }
+            """)
+        .setFixChooser(FixChoosers.SECOND)
+        .doTest();
+  }
+
+  @Test
+  public void printStream_negative() {
+    compilationHelper
+        .addSourceLines(
+            "Test.java",
+            """
+            import static java.nio.charset.StandardCharsets.UTF_8;
+
+            import java.io.OutputStream;
+            import java.io.PrintStream;
+
+            class Test {
+              void f(OutputStream os, PrintStream ps, int i) throws Exception {
+                new PrintStream(os, true, UTF_8);
+                new PrintStream("test", UTF_8);
+                // These inherit the charset of the wrapped stream.
+                new PrintStream(ps);
+                new PrintStream(System.out, true);
+                new PrintStream(new PrintStream(os, true, UTF_8) {});
+                new PrintStream(i == 0 ? System.out : (i == 1 ? ps : System.err));
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
   public void byteString() {
     refactoringTest()
         .addInputLines(

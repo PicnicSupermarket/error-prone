@@ -44,6 +44,7 @@ import com.google.errorprone.suppliers.Supplier;
 import com.google.errorprone.suppliers.Suppliers;
 import com.google.errorprone.util.ASTHelpers;
 import com.sun.source.tree.AssignmentTree;
+import com.sun.source.tree.ConditionalExpressionTree;
 import com.sun.source.tree.ExpressionTree;
 import com.sun.source.tree.ImportTree;
 import com.sun.source.tree.MethodInvocationTree;
@@ -168,6 +169,18 @@ public class DefaultCharset extends BugChecker
               .forClass("java.io.PrintWriter")
               .withParameters("java.io.OutputStream", "boolean"));
 
+  private static final Matcher<ExpressionTree> PRINT_STREAM =
+      anyOf(
+          constructor().forClass("java.io.PrintStream").withParameters("java.io.File"),
+          constructor().forClass("java.io.PrintStream").withParameters("java.lang.String"));
+
+  private static final Matcher<ExpressionTree> PRINT_STREAM_OUTPUTSTREAM =
+      anyOf(
+          constructor().forClass("java.io.PrintStream").withParameters("java.io.OutputStream"),
+          constructor()
+              .forClass("java.io.PrintStream")
+              .withParameters("java.io.OutputStream", "boolean"));
+
   private static final Matcher<ExpressionTree> SCANNER_MATCHER =
       anyOf(
           constructor().forClass("java.util.Scanner").withParameters("java.io.InputStream"),
@@ -264,6 +277,12 @@ public class DefaultCharset extends BugChecker
     }
     if (PRINT_WRITER_OUTPUTSTREAM.matches(tree, state)) {
       return handlePrintWriterOutputStream(tree);
+    }
+    if (PRINT_STREAM.matches(tree, state)) {
+      return handlePrintStream(tree);
+    }
+    if (PRINT_STREAM_OUTPUTSTREAM.matches(tree, state)) {
+      return handlePrintStreamOutputStream(tree, state);
     }
     if (SCANNER_MATCHER.matches(tree, state)) {
       return handleScanner(tree);
@@ -540,7 +559,53 @@ public class DefaultCharset extends BugChecker
     return description.build();
   }
 
+  private Description handlePrintStream(NewClassTree tree) {
+    Tree file = getOnlyElement(tree.getArguments());
+    Description.Builder description = buildDescription(tree);
+    for (CharsetFix charsetFix : CharsetFix.values()) {
+      // The constructors that accept a file and a Charset throw IOException, rather than just
+      // FileNotFoundException.
+      SuggestedFix.Builder fix =
+          SuggestedFix.builder()
+              .prefixWith(file, "new FileOutputStream(")
+              .postfixWith(file, String.format("), false, %s", charsetFix.replacement()))
+              .addImport("java.io.FileOutputStream");
+      charsetFix.addImport(fix);
+      description.addFix(fix.build());
+    }
+    return description.build();
+  }
+
+  private Description handlePrintStreamOutputStream(NewClassTree tree, VisitorState state) {
+    List<? extends ExpressionTree> arguments = tree.getArguments();
+    if (isPrintStream(arguments.getFirst(), state)) {
+      // Since JDK 18, a PrintStream that wraps another PrintStream inherits its charset.
+      return NO_MATCH;
+    }
+    // There is no constructor that accepts just an OutputStream and a Charset.
+    String separator = arguments.size() == 1 ? ", false, " : ", ";
+    Description.Builder description = buildDescription(tree);
+    for (CharsetFix charsetFix : CharsetFix.values()) {
+      SuggestedFix.Builder fix =
+          SuggestedFix.builder()
+              .postfixWith(Iterables.getLast(arguments), separator + charsetFix.replacement());
+      charsetFix.addImport(fix);
+      description.addFix(fix.build());
+    }
+    return description.build();
+  }
+
+  private static boolean isPrintStream(ExpressionTree tree, VisitorState state) {
+    // The type of a conditional argument is that of the constructor parameter.
+    return ASTHelpers.stripParentheses(tree) instanceof ConditionalExpressionTree conditional
+        ? isPrintStream(conditional.getTrueExpression(), state)
+            && isPrintStream(conditional.getFalseExpression(), state)
+        : ASTHelpers.isSubtype(ASTHelpers.getType(tree), JAVA_IO_PRINT_STREAM.get(state), state);
+  }
+
   private static final Supplier<Type> JAVA_IO_FILE = typeFromString("java.io.File");
+
+  private static final Supplier<Type> JAVA_IO_PRINT_STREAM = typeFromString("java.io.PrintStream");
 
   private static final ClassName GUAVA_FILES = ClassName.of("com.google.common.io.Files");
 }
