@@ -157,29 +157,30 @@ public final class RefasterSerializationTest {
   }
 
   /// Verifies that a rule compiled by Error Prone 2.53.0 can still be loaded, even though
-  /// [UMemberReference] has since gained a field.
+  /// [UMemberReference] and [UNewClass] have since gained a field.
   @Test
-  public void errorProneOptionsLoadsMemberReferenceCompiledByOlderVersion() throws Exception {
+  public void errorProneOptionsLoadsRuleCompiledByOlderVersion() throws Exception {
     // The gzipped and Base64-encoded result of serializing the rule below using Error Prone 2.53.0.
     var serializedRule =
         """
-        H4sIAAAAAAAA/5VWXWgcVRS+mW7XtjExJqQBiaYPae262RmatJUQWgxt2i6dTTDZpoWIcbJ7djPxzk/v3AmJYCxY
-        /CuoiM2jPgjSB0EoFcQfhPZFX4qUUl8UC/omKn0Rg2g9d/67scy4D7Oz98537jnf950z+9GvZKvDyIGaZchNy2pS
-        kIExi9nMMkFm0NAcDkwed7k1q1EX5qeDpWmXwkYl93O78fe6RPIq6dQauFwFw6YaB4eTgopBFT+ogreGZeIXpVDj
-        StkwXK4tUFB1h4+ppF0zTYtrXLdMRD6ZBXmEao5TtcoI0MwaVDQb4zy0AA2LQZTFWbJG2lSy86yrUb2hQz3c8dCc
-        dKtL2rKmUM1sKjOc6WYTg3Q7Oj4UBZnUDBBxtqikg6/aMKsxXSTgB19hpJhCXpKyQ+cO/fPD3JV9EiErNhJ/MIH1
-        K5WDSuV7OBqcATyV6i9A/ZjFDBJ8JNI2R7YBBQNMjvX0zCUKmlpYwjhjK7bLwg1ZbMjBxtvXz7zf5RSolwsGa8N8
-        xjIbYWLFZuA4qFhI1PnKjz/1W4fveHZIKiqIklSyAyIIJ0NJjeOTlPAk5VR8AGrSF2PHWdMV5VZRCyx5bxaz+O7Y
-        wYC7zBRATvakJiCeQ9TDDHWrbhJeJb08KHzzJrpiXwqTm/nrPbPBv7mxsV/owcjjKfgQNfrFe+UXPxteCx11IIOj
-        NvfOYv/S+sFzb34uicK21dFRTYwtaunIHBXD3NemKH/ueVhtabnAiCrJLwtPedz1ol/F93YBjO+cdEZjb55SdVzQ
-        6NEPrl+83XvikeB83axzMuDp7rim4lguq4HCGYBSxcvgSXwAk9nqJePnkq5DeNaN7uf6Xj1+ftZX74k0VCz/wLWh
-        D2+3lwLgYBpQZPrMd8t77/7ZV/Y0X2PkUQHCkmS/JFmUJEclhSp0ewd0xnNgwnSN5KbNSedMdbo8eXxeLVcnpsdV
-        TojgYSeyP5Kdfd9e2BRPXX7pk7u/SN97/Pc0XEpXnw4ncTCBi2lt6I9lMYTHggEcDoCo1QppnEUJvbxne2lg8cu3
-        snKNEBiSrl4o0K6wv7LzEGduHv40/5guU7+7ajj/wvS3ZEg/jgPvjtx5dvimJvlidbWOdC9kPm4acVOKLj0t223e
-        73Z/i5HR7AJXwFjA9xk0gAHOj9MXhl+buXrklkRy2GaGVYfwHd7aZi1Az6LRrwoCUeOcGbxwd6Nnwhc3i/tFbD14
-        PysoaZK2ZPDOVyPrl66NLgpGRYz+tWDWtXZTaubJRhKRdnGSL0/OTp2c8JIrcPKAN1emGsj1/v/ZTOU6Fjn/7bE3
-        Srusj/1plmCpg1u2CstAvWdDW6WOoDjy67d+f2Xd/e2E3xa704Aeplgs/vH1wMW/IubCMhOu9J37H0u2P1XEddDH
-        icvQvX4tcZIT/5nE/VFv4V8qR3YwrgoAAA==
+        H4sIAAAAAAAA/5VWXWgcVRS+mSRL81djQhqQaArGNnGTGZq0lRATjO3WLM5GTDZpIWKc3b27mXhn7vTOnZgIxoLF
+        qgUVsXlsHwTxQRBEQfxBaBH0pUjR+qBiQd/En4KIQbSeO7+bXeuM+zA7O/d+557zfd85s2/+hJpthg4VqSFXKK0Q
+        LGPGKLMYNbHMcFmzOWbytMPpokYcvDznP5pzCN7ONf3QZvy1JaGUinZrZXicx4ZFNI5tjoZUCKp4QRW4NagJX4Tg
+        IleyhuFwrUCwqtt8QkVtmmlSrnGdmoC8JwnyCNFsO0+zANDMIs5pFsS5pYDLlOEwi5NoEzWoaM9JRyN6WcelYMVF
+        c9SlrmprmkI0s6LMc6abFQjSZeuwKQwyqxlYxGlUUQffsPCixnSRgBd8naF0DHnVlE2emvz726V3DkgIrVtA/OEq
+        rFep7Fcq7+BoYB7DqUR/EpeOUWYg/yOhhiW0CxNsYJNDPd1LVQU9VFiFOBPrlsOCBVksyP7Cy5dPXOi0h4ibCwRr
+        gHwmEhshs24xbNugWEDU6dx33/fRqeuuHaoVFURJKmrFIYSj4WqNo5OU4CRlIToANOmNsNOs4ohy86AFlDyYxCye
+        O1oZ5g4zBZCjfbEJiH2AupWBbvk64VXUw/3C6xfBFQdimKznr+fENv/syvZBoQdD+2PwAWr8w/PZp94f3QwcdSiB
+        o+p7Z6VvdevwqRc/kERhu0rgqArEFrV0JI4KYW5qU5C/6XG8UdNyvhFVlFoTnnK56wG/iu8WAYzu7HhGI28uqDo8
+        0MjR1y6fu9Yzc5t/vm6WOOp3dbcdU7Gpw4pY4QxjJQ+XgQdhAyTT7Cbj5RKvQ3DWla7Hes88cHrRU+/uOFQkf/+l
+        4devtY34wIE4oMj0ka/WBm/80Zt1Nd9k6HYBgpJkryRZlCSHJQUqdLkH7I7mQMZ0jOpFi6P22QVVXVaz+czctGoJ
+        DvYA82PJmfesBQ1x39tPv3vjR+kbl/vuskPIxsPBFPanbzquBb2RLAbwhD98g+YP22wojq8woWf2tYz0r3z0UlKe
+        AYKHpYtnh0hn0FvJeYgyN6feS92hy8TrrCLMviD9xgTpR3Hwq2PXHx39QpM8oTprx7kbMhU1jLgZDi/dNcuS+7vN
+        W2JoPLnAOWwU4F2Gy5hhmB3Hz44+N3/xyFUJNUGLGbSEg/d3bYvVAF17hr9yAASNm0z/ZTsAngle2izqFbHUfjMr
+        KHGS1mTwysdjW29cGl8RjIoYfZv+nKvtpNjMq5tIRNrLUeNs5rib2SBHqXt1U+dTwPPB/9lI2RIUuPz5sRdG9tK3
+        vClWxVAHp5aK1zBx9waWih09UeTnr/7y7Jbz84zXEnfFAV1MOp3+/dP+c3+GrHlVikv6X2zpzRBx2R85cqf5RpOT
+        MoufcLNvnznTtT1+528SalZRi7bDCfCgKPbcT0sbCWaMR8dRXCTgv25QlFAbWq7Oc626qN7143+6cDCOxaCGT778
+        tUC/Lp4PiXSpsVzCJkOuaqnjqEn8jxT3GffBP0aryVvCCwAA
         """;
     var rulePath = tempFolder.newFile().toPath();
     try (var in =
@@ -188,7 +189,8 @@ public final class RefasterSerializationTest {
       Files.write(rulePath, in.readAllBytes());
     }
 
-    var objectType = UClassType.create("java.lang.Object");
+    var type = UClassType.create("java.lang.Object");
+    var object = UClassIdent.create("java.lang.Object");
     assertThat(loadRefasterRule(rulePath).get())
         .isEqualTo(
             RefasterRule.create(
@@ -197,13 +199,14 @@ public final class RefasterSerializationTest {
                 ImmutableList.of(
                     ExpressionTemplate.create(
                         UMemberReference.create(
-                            ReferenceMode.INVOKE,
-                            UClassIdent.create("java.lang.String"),
-                            "valueOf",
+                            ReferenceMode.NEW,
+                            object,
+                            "<init>",
                             /* typeArguments= */ null,
                             /* memberType= */ null),
-                        objectType)),
-                ImmutableList.of(ExpressionTemplate.create(ULiteral.stringLit(""), objectType)),
+                        type),
+                    ExpressionTemplate.create(UNewClass.create(object), type)),
+                ImmutableList.of(ExpressionTemplate.create(ULiteral.nullLit(), type)),
                 ImmutableClassToInstanceMap.of()));
   }
 

@@ -24,6 +24,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.sun.source.tree.NewClassTree;
 import com.sun.source.tree.TreeVisitor;
+import com.sun.tools.javac.code.Symbol;
 import com.sun.tools.javac.tree.JCTree.JCExpression;
 import com.sun.tools.javac.tree.JCTree.JCNewClass;
 import java.util.List;
@@ -42,18 +43,20 @@ abstract class UNewClass extends UExpression implements NewClassTree {
       List<? extends UExpression> typeArguments,
       UExpression identifier,
       List<UExpression> arguments,
-      @Nullable UClassDecl classBody) {
+      @Nullable UClassDecl classBody,
+      @Nullable UType constructorType) {
     return new AutoValue_UNewClass(
         enclosingExpression,
         ImmutableList.copyOf(typeArguments),
         identifier,
         ImmutableList.copyOf(arguments),
-        classBody);
+        classBody,
+        constructorType);
   }
 
   public static UNewClass create(
       List<? extends UExpression> typeArguments, UExpression identifier, UExpression... arguments) {
-    return create(null, typeArguments, identifier, ImmutableList.copyOf(arguments), null);
+    return create(null, typeArguments, identifier, ImmutableList.copyOf(arguments), null, null);
   }
 
   public static UNewClass create(UExpression identifier, UExpression... arguments) {
@@ -78,12 +81,26 @@ abstract class UNewClass extends UExpression implements NewClassTree {
   @Override
   public abstract @Nullable UClassDecl getClassBody();
 
+  /// The type of the invoked constructor, used to distinguish between overloads.
+  ///
+  /// This is `null` for anonymous classes, as these declare their own constructor, and for rules
+  /// compiled by Error Prone versions that did not record this type. In these cases any overload
+  /// matches.
+  abstract @Nullable UType getConstructorType();
+
   @Override
   public @Nullable Choice<Unifier> visitNewClass(NewClassTree newClass, @Nullable Unifier unifier) {
+    // Trees synthesized by `PlaceholderUnificationVisitor` do not reference a constructor.
+    Symbol constructor = ((JCNewClass) newClass).constructor;
     return unifyNullable(unifier, getEnclosingExpression(), newClass.getEnclosingExpression())
         .flatMap(unifications(getTypeArguments(), newClass.getTypeArguments()))
         .flatMap(unifications(getIdentifier(), newClass.getIdentifier()))
         .flatMap(unifications(getClassBody(), newClass.getClassBody()))
+        .flatMap(
+            getConstructorType() == null
+                ? Choice::of
+                : unifications(
+                    getConstructorType(), constructor == null ? null : constructor.asType()))
         .flatMap(unifications(getArguments(), newClass.getArguments(), /* allowVarargs= */ true));
   }
 

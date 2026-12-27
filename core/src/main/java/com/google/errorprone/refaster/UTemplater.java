@@ -522,7 +522,8 @@ public class UTemplater extends SimpleTreeVisitor<Tree, Void> {
         templateTypeExpressions(tree.getTypeArguments()),
         template(tree.getIdentifier()),
         templateExpressions(tree.getArguments()),
-        (tree.getClassBody() == null) ? null : visitClass(tree.getClassBody(), null));
+        (tree.getClassBody() == null) ? null : visitClass(tree.getClassBody(), null),
+        (tree.getClassBody() == null) ? template(ASTHelpers.getSymbol(tree).asType()) : null);
   }
 
   @Override

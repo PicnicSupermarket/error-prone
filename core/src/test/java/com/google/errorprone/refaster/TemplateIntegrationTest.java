@@ -181,71 +181,7 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
   }
 
   @Test
-  public void constructorReferenceMatchesExactOverload() throws IOException {
-    CodeTransformer transformer =
-        extractRefasterRule(
-            forSourceString(
-                "ConstructorReferenceTemplate",
-                """
-                import com.google.common.collect.Sets;
-                import com.google.errorprone.refaster.annotation.AfterTemplate;
-                import com.google.errorprone.refaster.annotation.BeforeTemplate;
-                import java.util.Collection;
-                import java.util.TreeSet;
-                import java.util.stream.Stream;
-
-                public class ConstructorReferenceTemplate<C extends Collection<String>> {
-                  @BeforeTemplate
-                  Stream<TreeSet<String>> before(Stream<C> stream) {
-                    return stream.map(TreeSet::new);
-                  }
-
-                  @AfterTemplate
-                  Stream<TreeSet<String>> after(Stream<C> stream) {
-                    return stream.map(Sets::newTreeSet);
-                  }
-                }
-                """));
-
-    expectTransforms(
-        transformer,
-        forSourceString(
-            "Example",
-            """
-            import java.util.List;
-            import java.util.SortedSet;
-            import java.util.TreeSet;
-            import java.util.stream.Stream;
-
-            class Example {
-              void test(Stream<List<String>> lists, Stream<SortedSet<String>> sortedSets) {
-                Stream<TreeSet<String>> s1 = lists.map(TreeSet::new);
-                // This references `TreeSet(SortedSet)`, rather than `TreeSet(Collection)`.
-                Stream<TreeSet<String>> s2 = sortedSets.map(TreeSet::new);
-              }
-            }
-            """),
-        forSourceString(
-            "Example",
-            """
-            import com.google.common.collect.Sets;
-            import java.util.List;
-            import java.util.SortedSet;
-            import java.util.TreeSet;
-            import java.util.stream.Stream;
-
-            class Example {
-              void test(Stream<List<String>> lists, Stream<SortedSet<String>> sortedSets) {
-                Stream<TreeSet<String>> s1 = lists.map(Sets::newTreeSet);
-                // This references `TreeSet(SortedSet)`, rather than `TreeSet(Collection)`.
-                Stream<TreeSet<String>> s2 = sortedSets.map(TreeSet::new);
-              }
-            }
-            """));
-  }
-
-  @Test
-  public void placeholderArgumentMatchesExactMemberReferenceOverload() throws IOException {
+  public void placeholderArgumentsMatchExactOverload() throws IOException {
     CodeTransformer transformer =
         extractRefasterRule(
             forSourceString(
@@ -259,16 +195,16 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
 
                 public abstract class PlaceholderTemplate {
                   @Placeholder
-                  abstract String placeholder(Function<Object, String> function);
+                  abstract String placeholder(Function<Object, String> function, StringBuilder builder);
 
                   @BeforeTemplate
                   String before() {
-                    return placeholder(String::valueOf);
+                    return placeholder(String::valueOf, new StringBuilder(16));
                   }
 
                   @AfterTemplate
                   String after() {
-                    return placeholder(Objects::toString);
+                    return placeholder(Objects::toString, new StringBuilder());
                   }
                 }
                 """));
@@ -282,10 +218,18 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
             import java.util.function.IntFunction;
 
             abstract class Example {
-              abstract String concat(Function<Object, String> first, IntFunction<String> second);
+              abstract String concat(
+                  Function<Object, String> first,
+                  IntFunction<String> second,
+                  StringBuilder third,
+                  StringBuilder fourth);
 
               String test() {
-                return concat(String::valueOf, String::valueOf);
+                return concat(
+                    String::valueOf,
+                    String::valueOf,
+                    new StringBuilder(16),
+                    new StringBuilder("foo"));
               }
             }
             """),
@@ -297,10 +241,18 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
             import java.util.function.IntFunction;
 
             abstract class Example {
-              abstract String concat(Function<Object, String> first, IntFunction<String> second);
+              abstract String concat(
+                  Function<Object, String> first,
+                  IntFunction<String> second,
+                  StringBuilder third,
+                  StringBuilder fourth);
 
               String test() {
-                return concat(Objects::toString, String::valueOf);
+                return concat(
+                    Objects::toString,
+                    String::valueOf,
+                    new StringBuilder(),
+                    new StringBuilder("foo"));
               }
             }
             """));
@@ -459,6 +411,71 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
   @Test
   public void diamond() throws IOException {
     runTest("DiamondTemplate");
+  }
+
+  @Test
+  public void constructorMatchesExactOverload() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "ConstructorTemplate",
+                """
+                import com.google.common.collect.Sets;
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import java.util.Collection;
+                import java.util.TreeSet;
+
+                public class ConstructorTemplate {
+                  @BeforeTemplate
+                  TreeSet<String> before(Collection<String> collection) {
+                    return new TreeSet<>(collection);
+                  }
+
+                  @AfterTemplate
+                  TreeSet<String> after(Collection<String> collection) {
+                    return Sets.newTreeSet(collection);
+                  }
+                }
+                """));
+
+    expectTransforms(
+        transformer,
+        forSourceString(
+            "Example",
+            """
+            import java.util.List;
+            import java.util.SortedSet;
+            import java.util.TreeSet;
+
+            class Example {
+              void test(List<String> list, SortedSet<String> sortedSet) {
+                TreeSet<String> s1 = new TreeSet<>(list);
+                TreeSet<String> s2 = new TreeSet<String>(list);
+                // These invoke `TreeSet(SortedSet)`, which retains the comparator of the given set.
+                TreeSet<String> s3 = new TreeSet<>(sortedSet);
+                TreeSet<String> s4 = new TreeSet<String>(sortedSet);
+              }
+            }
+            """),
+        forSourceString(
+            "Example",
+            """
+            import com.google.common.collect.Sets;
+            import java.util.List;
+            import java.util.SortedSet;
+            import java.util.TreeSet;
+
+            class Example {
+              void test(List<String> list, SortedSet<String> sortedSet) {
+                TreeSet<String> s1 = Sets.newTreeSet(list);
+                TreeSet<String> s2 = Sets.newTreeSet(list);
+                // These invoke `TreeSet(SortedSet)`, which retains the comparator of the given set.
+                TreeSet<String> s3 = new TreeSet<>(sortedSet);
+                TreeSet<String> s4 = new TreeSet<String>(sortedSet);
+              }
+            }
+            """));
   }
 
   @Test
