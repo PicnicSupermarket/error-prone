@@ -51,8 +51,15 @@ import com.sun.source.tree.ExpressionTree;
 import com.sun.source.tree.MethodInvocationTree;
 import com.sun.tools.javac.code.Type;
 import java.time.DateTimeException;
+import java.time.Month;
+import java.time.chrono.IsoChronology;
+import java.time.format.ResolverStyle;
 import java.time.temporal.ChronoField;
+import java.time.temporal.TemporalField;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /// This checker errors on calls to `java.time` methods using values that are guaranteed to throw a
 /// [DateTimeException].
@@ -303,16 +310,26 @@ public final class InvalidJavaTimeConstant extends BugChecker
     for (MatcherWithUnits matcherWithUnits : type.methods()) {
       if (matcherWithUnits.matcher().matches(tree, state)) {
         List<? extends ExpressionTree> arguments = tree.getArguments();
+        Map<TemporalField, Long> constants = new HashMap<>();
+        // Without a constant year, assume a leap year, so that February 29th is accepted.
+        constants.put(YEAR, 2000L);
         for (int i = 0; i < arguments.size(); i++) {
           ExpressionTree argument = arguments.get(i);
-          Number constant = ASTHelpers.constValue(argument, Number.class);
+          Number constant = getConstant(argument);
           if (constant != null) {
+            ChronoField unit = matcherWithUnits.units().get(i);
             try {
-              matcherWithUnits.units().get(i).checkValidValue(constant.longValue());
+              constants.put(unit, unit.checkValidValue(constant.longValue()));
             } catch (DateTimeException invalid) {
               return buildDescription(argument).setMessage(invalid.getMessage()).build();
             }
           }
+        }
+        // The arguments are individually valid, but may still specify a nonexistent date.
+        try {
+          IsoChronology.INSTANCE.resolveDate(constants, ResolverStyle.STRICT);
+        } catch (DateTimeException invalid) {
+          return buildDescription(tree).setMessage(invalid.getMessage()).build();
         }
         // we short-circuit the loop here; only 1 method matcher will ever match, so there's no
         // sense in checking the rest of them
@@ -320,5 +337,12 @@ public final class InvalidJavaTimeConstant extends BugChecker
       }
     }
     return Description.NO_MATCH;
+  }
+
+  private static @Nullable Number getConstant(ExpressionTree argument) {
+    // `Month` is the only enum accepted by the matched methods.
+    return ASTHelpers.isEnumConstant(argument)
+        ? Month.valueOf(ASTHelpers.getSymbol(argument).getSimpleName().toString()).getValue()
+        : ASTHelpers.constValue(argument, Number.class);
   }
 }

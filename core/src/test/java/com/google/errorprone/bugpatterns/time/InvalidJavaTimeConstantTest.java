@@ -155,6 +155,42 @@ public class InvalidJavaTimeConstantTest {
   }
 
   @Test
+  public void nonexistentDates() {
+    compilationHelper
+        .addSourceLines(
+            "test/TestCase.java",
+            """
+            package test;
+
+            import java.time.LocalDate;
+            import java.time.LocalDateTime;
+            import java.time.Month;
+            import java.time.MonthDay;
+
+            public class TestCase {
+              private static void foo(int year, Month month) {
+                LocalDate.of(2024, 2, 29);
+                LocalDate.of(year, 2, 29);
+                LocalDate.of(2023, month, 31);
+                LocalDate.ofYearDay(year, 366);
+                MonthDay.of(2, 29);
+                // BUG: Diagnostic contains: Invalid date 'February 29' as '2023' is not a leap year
+                LocalDate.of(2023, 2, 29);
+                // BUG: Diagnostic contains: Invalid date 'FEBRUARY 30'
+                LocalDate.of(year, 2, 30);
+                // BUG: Diagnostic contains: Invalid date 'DayOfYear 366' as '2023'
+                LocalDate.ofYearDay(2023, 366);
+                // BUG: Diagnostic contains: Invalid date 'JUNE 31'
+                LocalDateTime.of(2023, Month.JUNE, 31, 12, 0);
+                // BUG: Diagnostic contains: Invalid date 'APRIL 31'
+                MonthDay.of(4, 31);
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
   public void localTime_withBadHour() {
     compilationHelper
         .addSourceLines(
