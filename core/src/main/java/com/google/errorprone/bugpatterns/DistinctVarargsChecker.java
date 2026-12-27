@@ -136,7 +136,72 @@ public final class DistinctVarargsChecker extends BugChecker
               .namedAnyOf("isAnyOf", "isNoneOf"),
           instanceMethod()
               .onDescendantOf("com.google.common.truth.IterableSubject")
-              .named("containsAnyOf"));
+              .named("containsAnyOf"),
+          // AssertJ assertions for which duplicate arguments are redundant or cause a failure. Many
+          // custom assertions extend `AbstractAssert`, so the more generic method names are matched
+          // on a narrower type.
+          instanceMethod()
+              .onDescendantOf("org.assertj.core.api.Assert")
+              .namedAnyOf(
+                  "isIn",
+                  "isInstanceOfAny",
+                  "isNotIn",
+                  "isNotInstanceOfAny",
+                  "isNotOfAnyClassIn",
+                  "isOfAnyClassIn"),
+          instanceMethod()
+              .onDescendantOf("org.assertj.core.api.EnumerableAssert")
+              .namedAnyOf(
+                  "contains",
+                  "containsAnyOf",
+                  "containsIgnoringNewLines",
+                  "containsIgnoringWhitespaces",
+                  "containsKeys",
+                  "containsOnly",
+                  "containsOnlyKeys",
+                  "containsOnlyOnce",
+                  "containsValues",
+                  "doesNotContain",
+                  "doesNotContainIgnoringCase",
+                  "doesNotContainKeys",
+                  "doesNotHaveAnyElementsOfTypes",
+                  "hasOnlyElementsOfTypes",
+                  "isSubsetOf"),
+          instanceMethod()
+              .onDescendantOf("org.assertj.core.api.AbstractMapAssert")
+              .named("containsExactly"),
+          instanceMethod()
+              .onDescendantOf("org.assertj.core.api.AbstractClassAssert")
+              .namedAnyOf(
+                  "hasAnnotations",
+                  "hasDeclaredFields",
+                  "hasDeclaredMethods",
+                  "hasMethods",
+                  "hasOnlyDeclaredFields",
+                  "hasOnlyPublicFields",
+                  "hasPermittedSubclasses",
+                  "hasPublicFields",
+                  "hasPublicMethods",
+                  "hasRecordComponents",
+                  "isAssignableFrom"),
+          instanceMethod()
+              .onDescendantOf("org.assertj.core.api.AbstractObjectAssert")
+              .namedAnyOf(
+                  "hasAllNullFieldsOrPropertiesExcept",
+                  "hasNoNullFieldsOrPropertiesExcept",
+                  "hasOnlyFields"),
+          instanceMethod()
+              .onDescendantOf("org.assertj.core.api.AbstractSpliteratorAssert")
+              .namedAnyOf("hasCharacteristics", "hasOnlyCharacteristics"),
+          instanceMethod()
+              .onDescendantOf("org.assertj.core.api.AbstractThrowableAssert")
+              .namedAnyOf(
+                  "doesNotThrowAnyExceptionExcept",
+                  "hasMessageContainingAll",
+                  "hasMessageNotContainingAny"),
+          instanceMethod()
+              .onDescendantOf("org.assertj.core.api.ThrowableAssertAlternative")
+              .namedAnyOf("withMessageContainingAll", "withMessageNotContainingAny"));
   private static final Matcher<ExpressionTree> EVEN_PARITY_DISTINCT_ARG_MATCHER =
       anyOf(
           // ImmutableMap.of is covered by AlwaysThrows.

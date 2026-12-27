@@ -480,4 +480,229 @@ public class DistinctVarargsCheckerTest {
             """)
         .doTest();
   }
+
+  @Test
+  public void assertJ_duplicatesIgnored_shouldFlag() {
+    compilationHelper
+        .addSourceLines(
+            "Test.java",
+            """
+            import static java.util.Spliterator.ORDERED;
+            import static org.assertj.core.api.Assertions.assertThat;
+            import static org.assertj.core.api.Assertions.assertThatIOException;
+            import static org.assertj.core.api.Assertions.entry;
+            import static org.assertj.core.api.BDDAssertions.then;
+
+            import java.util.List;
+            import java.util.Map;
+            import java.util.concurrent.atomic.AtomicIntegerArray;
+            import java.util.concurrent.atomic.AtomicReferenceArray;
+            import org.assertj.core.api.SoftAssertions;
+
+            class Test {
+              private static class A {}
+
+              void test(
+                  List<String> list,
+                  Map<String, Integer> map,
+                  Object o,
+                  Throwable e,
+                  String a,
+                  String b) {
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(list).contains(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(list).containsAnyOf(a, b, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(list).containsOnly(a, a, b);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(list).containsOnlyOnce(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(list).doesNotContain(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(list).doesNotHaveAnyElementsOfTypes(A.class, A.class);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(list).hasOnlyElementsOfTypes(A.class, A.class);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(list).isSubsetOf(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(new String[0]).containsOnly(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(new int[0]).containsOnly(1, 1);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(new AtomicIntegerArray(0)).containsOnly(1, 1);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(new AtomicReferenceArray<String>(0)).containsOnly(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(a).contains(b, b);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(a).containsAnyOf(b, b);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(a).containsIgnoringNewLines(b, b);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(a).containsIgnoringWhitespaces(b, b);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(a).doesNotContain(b, b);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(a).doesNotContainIgnoringCase(b, b);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(map).contains(entry(a, 1), entry(a, 1));
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(map).containsExactly(entry(a, 1), entry(a, 1));
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(map).containsKeys(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(map).containsOnlyKeys(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(map).containsValues(1, 1);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(map).doesNotContainKeys(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                then(list).containsOnly(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                new SoftAssertions().assertThat(list).containsOnly(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(a).isIn(b, b);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(a).isNotIn(b, b);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(o).isInstanceOfAny(A.class, A.class);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(o).isNotInstanceOfAny(A.class, A.class);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(o).isOfAnyClassIn(A.class, A.class);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(o).isNotOfAnyClassIn(A.class, A.class);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(o).hasAllNullFieldsOrPropertiesExcept("a", "a");
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(o).hasNoNullFieldsOrPropertiesExcept("a", "a");
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(o).hasOnlyFields("a", "a");
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(A.class).hasAnnotations(Deprecated.class, Deprecated.class);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(A.class).hasDeclaredFields("a", "a");
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(A.class).hasDeclaredMethods("a", "a");
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(A.class).hasMethods("a", "a");
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(A.class).hasOnlyDeclaredFields("a", "a");
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(A.class).hasOnlyPublicFields("a", "a");
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(A.class).hasPermittedSubclasses(A.class, A.class);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(A.class).hasPublicFields("a", "a");
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(A.class).hasPublicMethods("a", "a");
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(A.class).hasRecordComponents("a", "a");
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(A.class).isAssignableFrom(A.class, A.class);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(e).doesNotThrowAnyExceptionExcept(Error.class, Error.class);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(e).hasMessageContainingAll(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(e).hasMessageNotContainingAny(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThatIOException().isThrownBy(null).withMessageContainingAll(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThatIOException().isThrownBy(null).withMessageNotContainingAny(a, a);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(list.spliterator()).hasCharacteristics(ORDERED, ORDERED);
+                // BUG: Diagnostic contains: DistinctVarargsChecker
+                assertThat(list.spliterator()).hasOnlyCharacteristics(ORDERED, ORDERED);
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
+  public void assertJ_duplicatesMeaningful_shouldNotFlag() {
+    compilationHelper
+        .addSourceLines(
+            "Test.java",
+            """
+            import static org.assertj.core.api.Assertions.assertThat;
+            import static org.assertj.core.api.Assertions.entry;
+
+            import java.util.List;
+            import java.util.Map;
+            import java.util.function.Predicate;
+            import org.assertj.core.api.ThrowingConsumer;
+
+            class Test {
+              private static class A {}
+
+              void test(
+                  List<String> list,
+                  Map<String, Integer> map,
+                  Object o,
+                  Throwable e,
+                  ThrowingConsumer<Object> check,
+                  String a,
+                  String b) {
+                assertThat(list).contains(a, b);
+                assertThat(list).containsOnly(a, b);
+                assertThat(list).containsExactly(a, a);
+                assertThat(list).containsExactlyInAnyOrder(a, a);
+                assertThat(list).containsSequence(a, a);
+                assertThat(list).containsSubsequence(a, a);
+                assertThat(list).doesNotContainSequence(a, a);
+                assertThat(list).doesNotContainSubsequence(a, a);
+                assertThat(list).endsWith(a, a);
+                assertThat(list).startsWith(a, a);
+                assertThat(list).hasExactlyElementsOfTypes(A.class, A.class);
+                assertThat(list).satisfiesExactly(check, check);
+                assertThat(list).satisfiesExactlyInAnyOrder(check, check);
+                assertThat(new int[0]).containsExactly(1, 1);
+                assertThat(new int[0]).containsExactlyInAnyOrder(1, 1);
+                assertThat(a).containsSequence(b, b);
+                assertThat(a).containsSubsequence(b, b);
+                assertThat(map).containsEntry(a, 1);
+                assertThat(map).containsExactly(entry(a, 1), entry(b, 1));
+                assertThat(e).hasMessageContaining("%s%s", a, a);
+                // The subject may be stateful.
+                assertThat(list.iterator()).satisfies(check, check);
+                assertThat(list.iterator()).satisfiesAnyOf(check, check);
+                assertThat((Predicate<String>) String::isEmpty).accepts(a, a);
+                assertThat((Predicate<String>) String::isEmpty).rejects(a, a);
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
+  public void assertJ_customAssertion_shouldNotFlag() {
+    compilationHelper
+        .addSourceLines(
+            "Test.java",
+            """
+            import java.util.List;
+            import org.assertj.core.api.AbstractAssert;
+
+            class Test {
+              private static class RowsAssert extends AbstractAssert<RowsAssert, List<String>> {
+                RowsAssert(List<String> actual) {
+                  super(actual, RowsAssert.class);
+                }
+
+                RowsAssert containsOnly(String... rows) {
+                  return this;
+                }
+              }
+
+              void test(RowsAssert rowsAssert, String a) {
+                // Custom assertions may assign meaning to duplicates.
+                rowsAssert.containsOnly(a, a);
+              }
+            }
+            """)
+        .doTest();
+  }
 }

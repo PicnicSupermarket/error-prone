@@ -15,3 +15,19 @@ Good:
 ```java
 ImmutableSet.of(first, second, third);
 ```
+
+Removing the duplicate isn't always the right fix. For example, AssertJ's
+`containsOnly` ignores how often each element occurs. If the number of
+occurrences matters, then use `containsExactlyInAnyOrder` instead.
+
+Bad:
+
+```java
+assertThat(list).containsOnly(first, second, second);
+```
+
+Good:
+
+```java
+assertThat(list).containsExactlyInAnyOrder(first, second, second);
+```
