@@ -45,7 +45,9 @@ import com.sun.source.tree.Tree;
 import com.sun.tools.javac.code.Symbol.MethodSymbol;
 import com.sun.tools.javac.code.Symbol.VarSymbol;
 import java.lang.reflect.InvocationTargetException;
+import java.text.MessageFormat;
 import java.time.temporal.UnsupportedTemporalTypeException;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
 import javax.inject.Inject;
@@ -135,6 +137,15 @@ public final class AlwaysThrows extends BugChecker implements MethodInvocationTr
         String argument = constValue(getOnlyElement(tree.getArguments()), String.class);
         if (argument != null) {
           var unused = UUID.fromString(argument);
+        }
+      }
+    },
+    MESSAGE_FORMAT(staticMethod().onClass("java.text.MessageFormat").named("format")) {
+      @Override
+      void validate(MethodInvocationTree tree, VisitorState state) {
+        String pattern = constValue(tree.getArguments().getFirst(), String.class);
+        if (pattern != null) {
+          var unused = new MessageFormat(pattern, Locale.ROOT);
         }
       }
     },

@@ -63,6 +63,53 @@ public class AlwaysThrowsTest {
   }
 
   @Test
+  public void messageFormatThrows() {
+    testHelper
+        .addSourceLines(
+            "Test.java",
+            """
+            import java.text.MessageFormat;
+
+            class T {
+              private static final String PATTERN = "Failed to load {}";
+
+              void f(String s) {
+                // BUG: Diagnostic contains: will fail at runtime with a IllegalArgumentException
+                MessageFormat.format("Failed to load {}", s);
+                // BUG: Diagnostic contains: will fail at runtime with a IllegalArgumentException
+                MessageFormat.format(PATTERN + ": {0}", s);
+                // BUG: Diagnostic contains: will fail at runtime with a IllegalArgumentException
+                MessageFormat.format("Failed to load {name}", s);
+                // BUG: Diagnostic contains: will fail at runtime with a IllegalArgumentException
+                MessageFormat.format("Failed to load {0", s);
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
+  public void messageFormatDoesNotThrow() {
+    testHelper
+        .addSourceLines(
+            "Test.java",
+            """
+            import java.text.MessageFormat;
+
+            class T {
+              void f(String s, MessageFormat format) {
+                MessageFormat.format("Failed to load {0}", s);
+                MessageFormat.format("Failed to load '{}'", s);
+                MessageFormat.format("Loaded {0,number,#.##} of {1,number,integer} MB", 1.5, 2);
+                MessageFormat.format(s + "{}", s);
+                format.format("{}");
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
   public void instantWithPeriodThrows() {
     testHelper
         .addSourceLines(
