@@ -22,7 +22,6 @@ import com.google.errorprone.util.ASTHelpers;
 import com.sun.source.tree.IdentifierTree;
 import com.sun.tools.javac.tree.JCTree.JCIdent;
 import java.util.Objects;
-import java.util.Optional;
 
 /// Identifier corresponding to a template local variable.
 ///
@@ -64,9 +63,6 @@ abstract class ULocalVarIdent extends UIdent {
 
   @Override
   public JCIdent inline(Inliner inliner) throws CouldNotResolveImportException {
-    Optional<LocalVarBinding> binding = inliner.getOptionalBinding(key());
-    return inliner
-        .maker()
-        .Ident(binding.isPresent() ? binding.get().getName() : getName().inline(inliner));
+    return inliner.maker().Ident(inliner.localVariableName(key()));
   }
 }

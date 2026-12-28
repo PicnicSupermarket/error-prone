@@ -19,15 +19,26 @@ package com.google.errorprone.refaster;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.google.errorprone.refaster.UTypeVar.TypeWithExpression;
 import com.google.errorprone.util.ASTHelpers;
+import com.sun.source.tree.BlockTree;
+import com.sun.source.tree.CatchTree;
+import com.sun.source.tree.EnhancedForLoopTree;
+import com.sun.source.tree.IdentifierTree;
+import com.sun.source.tree.LambdaExpressionTree;
+import com.sun.source.tree.MethodTree;
+import com.sun.source.tree.Tree;
+import com.sun.source.tree.VariableTree;
 import com.sun.source.util.TreePath;
+import com.sun.source.util.TreeScanner;
 import com.sun.tools.javac.code.Symbol.ClassSymbol;
 import com.sun.tools.javac.code.Symbol.PackageSymbol;
 import com.sun.tools.javac.code.Symbol.TypeSymbol;
 import com.sun.tools.javac.code.Symbol.TypeVariableSymbol;
+import com.sun.tools.javac.code.Symbol.VarSymbol;
 import com.sun.tools.javac.code.Symtab;
 import com.sun.tools.javac.code.Type;
 import com.sun.tools.javac.code.Type.ArrayType;
@@ -46,6 +57,7 @@ import com.sun.tools.javac.util.List;
 import com.sun.tools.javac.util.ListBuffer;
 import com.sun.tools.javac.util.Name;
 import com.sun.tools.javac.util.Names;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -62,9 +74,11 @@ public final class Inliner {
   public final Bindings bindings;
 
   private final Map<String, TypeVar> typeVarCache;
+  private final Map<ULocalVarIdent.Key, Name> introducedNames;
   private ImportPolicy importPolicy = ImportPolicy.IMPORT_TOP_LEVEL;
   private final JCCompilationUnit compilationUnit;
   private final @Nullable TreePath path;
+  private @Nullable Set<String> unavailableNames;
 
   Inliner(Context context, Bindings bindings, JCCompilationUnit compilationUnit) {
     this(context, bindings, compilationUnit, /* path= */ null);
@@ -80,6 +94,7 @@ public final class Inliner {
     this.importsToAdd = Sets.newHashSet();
     this.staticImportsToAdd = Sets.newHashSet();
     this.typeVarCache = Maps.newHashMap();
+    this.introducedNames = Maps.newHashMap();
     this.compilationUnit = checkNotNull(compilationUnit);
     this.path = path;
   }
@@ -209,6 +224,102 @@ public final class Inliner {
 
   public <V> Optional<V> getOptionalBinding(Bindings.Key<V> key) {
     return Optional.ofNullable(bindings.getBinding(key));
+  }
+
+  /// Returns the name that the specified identifier has in the inlined code.
+  ///
+  /// If it's a bound variable, that's the name used in the matched code. If it's a variable
+  /// introduced by the `@AfterTemplate`, that's the name picked by [#declareLocalVariable].
+  /// Otherwise, as for `this` or an inherited field, the identifier is kept.
+  Name localVariableName(ULocalVarIdent.Key key) {
+    LocalVarBinding binding = bindings.getBinding(key);
+    if (binding != null) {
+      return binding.getName();
+    }
+    // TODO: Keep the name if this is an inherited field rather than the introduced variable.
+    Name introducedName = introducedNames.get(key);
+    return introducedName != null ? introducedName : asName(key.getIdentifier());
+  }
+
+  /// Declares a variable introduced by the `@AfterTemplate`. It keeps its name unless that could
+  /// clash with another variable, in which case a numeric suffix is added.
+  Name declareLocalVariable(ULocalVarIdent.Key key) {
+    return introducedNames.computeIfAbsent(key, k -> asName(availableName(k.getIdentifier())));
+  }
+
+  private String availableName(String name) {
+    if (unavailableNames == null) {
+      unavailableNames = findUnavailableNames();
+    }
+    String result = name;
+    for (int i = 2; !unavailableNames.add(result); i++) {
+      result = name + i;
+    }
+    return result;
+  }
+
+  /// Returns the names that variables introduced by the `@AfterTemplate` shouldn't have:
+  ///
+  /// - Those of variables referenced or declared by bound code. If inlined in the scope of an
+  ///   introduced variable with the same name, that code would refer to the wrong variable or not
+  ///   compile. (Whether it's inlined there isn't checked.)
+  /// - Those of local variables that may be in scope at the replacement site, as they can't be
+  ///   redeclared. Fields may be shadowed.
+  private Set<String> findUnavailableNames() {
+    Set<String> names = new HashSet<>();
+    TreeScanner<Void, Void> scanner =
+        new TreeScanner<>() {
+          @Override
+          public Void visitIdentifier(IdentifierTree tree, Void unused) {
+            if (ASTHelpers.getSymbol(tree) instanceof VarSymbol) {
+              names.add(tree.getName().toString());
+            }
+            return null;
+          }
+
+          @Override
+          public Void visitVariable(VariableTree tree, Void unused) {
+            names.add(tree.getName().toString());
+            return super.visitVariable(tree, null);
+          }
+        };
+    for (Object binding : bindings.asMap().values()) {
+      switch (binding) {
+        case Tree tree -> scanner.scan(tree, null);
+        case Iterable<?> trees -> scanner.scan(Iterables.filter(trees, Tree.class), null);
+        case LocalVarBinding variable -> names.add(variable.getName().toString());
+        default -> {}
+      }
+    }
+    if (path != null) {
+      ImmutableSet<Tree> enclosingTrees = ImmutableSet.copyOf(path);
+      new TreeScanner<Void, Void>() {
+        @Override
+        public Void scan(Tree tree, Void unused) {
+          return opensScope(tree) && !enclosingTrees.contains(tree) ? null : super.scan(tree, null);
+        }
+
+        @Override
+        public Void visitVariable(VariableTree tree, Void unused) {
+          if (!ASTHelpers.getSymbol(tree).getKind().isField()) {
+            names.add(tree.getName().toString());
+          }
+          return super.visitVariable(tree, null);
+        }
+      }.scan(compilationUnit, null);
+    }
+    names.remove(""); // Unnamed variables don't clash.
+    return names;
+  }
+
+  /// Returns whether variables declared in the specified tree are never in scope outside of it. Not
+  /// all such trees are recognized, which at worst causes a needless rename.
+  private static boolean opensScope(Tree tree) {
+    return tree instanceof BlockTree
+        || tree instanceof CatchTree
+        || tree instanceof EnhancedForLoopTree
+        || tree instanceof LambdaExpressionTree
+        || tree instanceof MethodTree;
   }
 
   public <R> com.sun.tools.javac.util.List<R> inlineList(

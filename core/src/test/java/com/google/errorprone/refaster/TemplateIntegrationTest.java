@@ -18,6 +18,7 @@ package com.google.errorprone.refaster;
 
 import static com.google.common.truth.Truth.assertThat;
 import static com.google.common.truth.Truth.assert_;
+import static com.google.common.truth.TruthJUnit.assume;
 import static com.google.testing.compile.JavaFileObjects.forResource;
 import static com.google.testing.compile.JavaFileObjects.forSourceString;
 import static com.google.testing.compile.JavaSourceSubjectFactory.javaSource;
@@ -1445,6 +1446,594 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
               AbstractQueuedSynchronizer.ConditionObject test(
                   boolean cond, AbstractQueuedSynchronizer a, AbstractQueuedSynchronizer b) {
                 return (cond ? a : b).new ConditionObject();
+              }
+            }
+            """));
+  }
+
+  @Test
+  public void introducedLambdaParameterNameClash() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "IsEqualTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import java.util.function.Predicate;
+
+                public class IsEqualTemplate<T> {
+                  @BeforeTemplate
+                  Predicate<T> before(T value) {
+                    return Predicate.isEqual(value);
+                  }
+
+                  @AfterTemplate
+                  Predicate<T> after(T value) {
+                    return v -> v.equals(value);
+                  }
+                }
+                """));
+
+    expectTransforms(
+        transformer,
+        forSourceString(
+            "Example",
+            """
+            import java.util.List;
+            import java.util.function.Function;
+            import java.util.function.Predicate;
+            import java.util.function.Supplier;
+            import java.util.function.UnaryOperator;
+
+            abstract class Example {
+              private final Predicate<Object> v = Predicate.isEqual("");
+              private final int v2 = 0;
+
+              Predicate<Object> field() {
+                return Predicate.isEqual(v);
+              }
+
+              Predicate<Object> fields() {
+                return Predicate.isEqual(List.of(v, v2));
+              }
+
+              Predicate<Object> qualifiedField() {
+                return Predicate.isEqual(this.v);
+              }
+
+              Predicate<Object> method() {
+                return Predicate.isEqual(v());
+              }
+
+              Predicate<Object> parameterInScope(String v) {
+                return Predicate.isEqual("");
+              }
+
+              Predicate<Object> nestedLambda() {
+                return Predicate.isEqual(apply(v -> ""));
+              }
+
+              Predicate<Object> fieldInNestedInitializer() {
+                return Predicate.isEqual(
+                    apply(
+                        x -> {
+                          Object y = v;
+                          return y;
+                        }));
+              }
+
+              void lambdaInInitializer() {
+                Function<String, Predicate<Object>> f = v -> Predicate.isEqual("");
+              }
+
+              void ownInitializer() {
+                Predicate<Object> v = Predicate.isEqual("");
+              }
+
+              void reassignedVariable() {
+                for (int v = 0; v < 3; v++) {
+                  Supplier<Predicate<Object>> s = () -> Predicate.isEqual("");
+                }
+              }
+
+              Predicate<Object> negatedPattern(Object o) {
+                while (!(o instanceof String v)) {}
+                return Predicate.isEqual("");
+              }
+
+              Predicate<Object> casePattern(Object o) {
+                return switch (o) {
+                  case String v -> Predicate.isEqual("");
+                  default -> null;
+                };
+              }
+
+              Predicate<Object> switchGroup(int i) {
+                switch (i) {
+                  case 0:
+                    int v;
+                  default:
+                    return Predicate.isEqual("");
+                }
+              }
+
+              Predicate<Object> notInScope(List<String> list) {
+                for (String v : list) {}
+                try {
+                  int v = 0;
+                } catch (RuntimeException v) {
+                }
+                apply(v -> "");
+                return Predicate.isEqual("");
+              }
+
+              abstract String v();
+
+              abstract Object apply(UnaryOperator<Object> operator);
+            }
+            """),
+        forSourceString(
+            "Example",
+            """
+            import java.util.List;
+            import java.util.function.Function;
+            import java.util.function.Predicate;
+            import java.util.function.Supplier;
+            import java.util.function.UnaryOperator;
+
+            abstract class Example {
+              private final Predicate<Object> v = v -> v.equals("");
+              private final int v2 = 0;
+
+              Predicate<Object> field() {
+                return v2 -> v2.equals(v);
+              }
+
+              Predicate<Object> fields() {
+                return v3 -> v3.equals(List.of(v, v2));
+              }
+
+              Predicate<Object> qualifiedField() {
+                return v -> v.equals(this.v);
+              }
+
+              Predicate<Object> method() {
+                return v -> v.equals(v());
+              }
+
+              Predicate<Object> parameterInScope(String v) {
+                return v2 -> v2.equals("");
+              }
+
+              Predicate<Object> nestedLambda() {
+                return v2 -> v2.equals(apply(v -> ""));
+              }
+
+              Predicate<Object> fieldInNestedInitializer() {
+                return v2 ->
+                    v2.equals(
+                        apply(
+                            x -> {
+                              Object y = v;
+                              return y;
+                            }));
+              }
+
+              void lambdaInInitializer() {
+                Function<String, Predicate<Object>> f = v -> v2 -> v2.equals("");
+              }
+
+              void ownInitializer() {
+                Predicate<Object> v = v2 -> v2.equals("");
+              }
+
+              void reassignedVariable() {
+                for (int v = 0; v < 3; v++) {
+                  Supplier<Predicate<Object>> s = () -> v2 -> v2.equals("");
+                }
+              }
+
+              Predicate<Object> negatedPattern(Object o) {
+                while (!(o instanceof String v)) {}
+                return v2 -> v2.equals("");
+              }
+
+              Predicate<Object> casePattern(Object o) {
+                return switch (o) {
+                  case String v -> v2 -> v2.equals("");
+                  default -> null;
+                };
+              }
+
+              Predicate<Object> switchGroup(int i) {
+                switch (i) {
+                  case 0:
+                    int v;
+                  default:
+                    return v2 -> v2.equals("");
+                }
+              }
+
+              Predicate<Object> notInScope(List<String> list) {
+                for (String v : list) {}
+                try {
+                  int v = 0;
+                } catch (RuntimeException v) {
+                }
+                apply(v -> "");
+                return v -> v.equals("");
+              }
+
+              abstract String v();
+
+              abstract Object apply(UnaryOperator<Object> operator);
+            }
+            """));
+  }
+
+  @Test
+  public void introducedLambdaParameterClashesWithPlaceholder() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "MapToFlatMapTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+                import java.util.Optional;
+
+                public abstract class MapToFlatMapTemplate<T, R> {
+                  @Placeholder
+                  abstract R transform(T value);
+
+                  @BeforeTemplate
+                  Optional<R> before(Optional<T> optional) {
+                    return optional.map(value -> transform(value));
+                  }
+
+                  @AfterTemplate
+                  Optional<R> after(Optional<T> optional) {
+                    return optional.flatMap(value -> Optional.of(value).map(r -> transform(r)));
+                  }
+                }
+                """));
+
+    expectTransforms(
+        transformer,
+        forSourceString(
+            "Example",
+            """
+            import java.util.Optional;
+
+            class Example {
+              private final int r = 1;
+
+              Optional<Integer> test(Optional<Integer> optional) {
+                return optional.map(i -> i + 1);
+              }
+
+              Optional<Integer> matchedParameter(Optional<Integer> optional) {
+                return optional.map(r -> r + 1);
+              }
+
+              Optional<Integer> referencedField(Optional<Integer> optional) {
+                return optional.map(i -> i + r);
+              }
+            }
+            """),
+        forSourceString(
+            "Example",
+            """
+            import java.util.Optional;
+
+            class Example {
+              private final int r = 1;
+
+              Optional<Integer> test(Optional<Integer> optional) {
+                return optional.flatMap(i -> Optional.of(i).map(r -> r + 1));
+              }
+
+              Optional<Integer> matchedParameter(Optional<Integer> optional) {
+                return optional.flatMap(r -> Optional.of(r).map(r2 -> r2 + 1));
+              }
+
+              Optional<Integer> referencedField(Optional<Integer> optional) {
+                return optional.flatMap(i -> Optional.of(i).map(r2 -> r2 + r));
+              }
+            }
+            """));
+  }
+
+  @Test
+  public void introducedLambdaParameterClashesWithRepeatedArgument() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "IsEqualListTemplate",
+                """
+                import com.google.errorprone.refaster.Refaster;
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Repeated;
+                import java.util.Arrays;
+                import java.util.List;
+                import java.util.function.Predicate;
+
+                public class IsEqualListTemplate<T> {
+                  @BeforeTemplate
+                  Predicate<List<T>> before(@Repeated T values) {
+                    return Predicate.isEqual(Arrays.asList(Refaster.asVarargs(values)));
+                  }
+
+                  @AfterTemplate
+                  Predicate<List<T>> after(@Repeated T values) {
+                    return v -> v.equals(Arrays.asList(Refaster.asVarargs(values)));
+                  }
+                }
+                """));
+
+    expectTransforms(
+        transformer,
+        forSourceString(
+            "Example",
+            """
+            import java.util.Arrays;
+            import java.util.List;
+            import java.util.function.Predicate;
+
+            class Example {
+              private static final String A = "a";
+              private final String v = "v";
+
+              Predicate<List<String>> test() {
+                return Predicate.isEqual(Arrays.asList(A, v));
+              }
+            }
+            """),
+        forSourceString(
+            "Example",
+            """
+            import java.util.Arrays;
+            import java.util.List;
+            import java.util.function.Predicate;
+
+            class Example {
+              private static final String A = "a";
+              private final String v = "v";
+
+              Predicate<List<String>> test() {
+                return v2 -> v2.equals(Arrays.asList(A, v));
+              }
+            }
+            """));
+  }
+
+  @Test
+  public void introducedVariableNameClashInBlock() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "ForEachTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import java.util.List;
+                import java.util.function.Consumer;
+
+                public class ForEachTemplate<T> {
+                  @BeforeTemplate
+                  void before(List<T> list, Consumer<T> consumer) {
+                    list.forEach(consumer);
+                  }
+
+                  @AfterTemplate
+                  void after(List<T> list, Consumer<T> consumer) {
+                    int size = list.size();
+                    for (T e : list) {
+                      try {
+                        consumer.accept(e);
+                      } catch (IllegalStateException e2) {
+                        throw new IllegalArgumentException("Size: " + size, e2);
+                      }
+                    }
+                  }
+                }
+                """));
+
+    expectTransforms(
+        transformer,
+        forSourceString(
+            "Example",
+            """
+            import java.util.List;
+            import java.util.function.Consumer;
+
+            class Example {
+              private List<String> e;
+              private Consumer<String> consumer;
+
+              void test(List<String> list, Consumer<String> consumer) {
+                list.forEach(consumer);
+              }
+
+              void field() {
+                e.forEach(consumer);
+              }
+
+              void localVariables(List<String> list, Consumer<String> consumer) {
+                int e = 0;
+                int size = 1;
+                list.forEach(consumer);
+              }
+            }
+            """),
+        forSourceString(
+            "Example",
+            """
+            import java.util.List;
+            import java.util.function.Consumer;
+
+            class Example {
+              private List<String> e;
+              private Consumer<String> consumer;
+
+              void test(List<String> list, Consumer<String> consumer) {
+                int size = list.size();
+                for (String e : list) {
+                  try {
+                    consumer.accept(e);
+                  } catch (IllegalStateException e2) {
+                    throw new IllegalArgumentException("Size: " + size, e2);
+                  }
+                }
+              }
+
+              void field() {
+                int size = e.size();
+                for (String e2 : e) {
+                  try {
+                    consumer.accept(e2);
+                  } catch (IllegalStateException e22) {
+                    throw new IllegalArgumentException("Size: " + size, e22);
+                  }
+                }
+              }
+
+              void localVariables(List<String> list, Consumer<String> consumer) {
+                int e = 0;
+                int size = 1;
+                int size2 = list.size();
+                for (String e2 : list) {
+                  try {
+                    consumer.accept(e2);
+                  } catch (IllegalStateException e22) {
+                    throw new IllegalArgumentException("Size: " + size2, e22);
+                  }
+                }
+              }
+            }
+            """));
+  }
+
+  @Test
+  public void anonymousClassReferencesUnaffectedByNameClash() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "NewArrayListTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import java.util.ArrayList;
+                import java.util.List;
+
+                public class NewArrayListTemplate<T> {
+                  @BeforeTemplate
+                  List<T> before(int size) {
+                    return new ArrayList<T>(size);
+                  }
+
+                  @AfterTemplate
+                  List<T> after(int size) {
+                    return new ArrayList<T>(size) {
+                      @Override
+                      public int hashCode() {
+                        return this.size() + super.hashCode() + modCount;
+                      }
+                    };
+                  }
+                }
+                """));
+
+    expectTransforms(
+        transformer,
+        forSourceString(
+            "Example",
+            """
+            import java.util.ArrayList;
+            import java.util.List;
+
+            class Example {
+              private int size;
+
+              List<String> test(int modCount) {
+                return new ArrayList<String>(this.size + super.hashCode() + modCount);
+              }
+            }
+            """),
+        forSourceString(
+            "Example",
+            """
+            import java.util.ArrayList;
+            import java.util.List;
+
+            class Example {
+              private int size;
+
+              List<String> test(int modCount) {
+                return new ArrayList<String>(this.size + super.hashCode() + modCount) {
+
+                  @Override
+                  public int hashCode() {
+                    return this.size() + super.hashCode() + modCount;
+                  }
+                };
+              }
+            }
+            """));
+  }
+
+  @Test
+  public void introducedUnnamedLambdaParameter() throws IOException {
+    assume().that(Runtime.version().feature()).isAtLeast(22);
+
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "PutIfAbsentTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import java.util.Map;
+
+                public class PutIfAbsentTemplate<K, V> {
+                  @BeforeTemplate
+                  V before(Map<K, V> map, K key, V value) {
+                    return map.putIfAbsent(key, value);
+                  }
+
+                  @AfterTemplate
+                  V after(Map<K, V> map, K key, V value) {
+                    return map.computeIfAbsent(key, _ -> value);
+                  }
+                }
+                """));
+
+    expectTransforms(
+        transformer,
+        forSourceString(
+            "Example",
+            """
+            import java.util.Map;
+            import java.util.function.Function;
+
+            class Example {
+              Object test(Map<String, Function<String, String>> map) {
+                return map.putIfAbsent("key", _ -> "value");
+              }
+            }
+            """),
+        forSourceString(
+            "Example",
+            """
+            import java.util.Map;
+            import java.util.function.Function;
+
+            class Example {
+              Object test(Map<String, Function<String, String>> map) {
+                return map.computeIfAbsent("key", _ -> _ -> "value");
               }
             }
             """));

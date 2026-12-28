@@ -152,7 +152,7 @@ public abstract class UVariableDecl extends USimpleStatement implements Variable
       name = binding.get().getName();
     } else {
       modifiers = maker.Modifiers(0L);
-      name = getName().inline(inliner);
+      name = inliner.declareLocalVariable(key());
     }
     if (name.isEmpty()) {
       name = inliner.asName("_");
