@@ -673,20 +673,17 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
             import java.util.Map;
 
             class Example<U> {
-              class Inner {}
+              class Inner<V> {}
 
               boolean test(Object o) {
                 return o instanceof String
                     || o instanceof List<?>
                     || o instanceof Map.Entry<?, ?>
-                    || o instanceof Example<?>.Inner
+                    || o instanceof Example<?>.Inner<?>
                     || o instanceof List<?>[];
               }
             }
             """);
-    // TODO(b/583393246): Emit compilable output for generic types (e.g., by stripping type
-    // arguments from .class literals, or by not rewriting at all) and use expectTransforms
-    // (currently the transformed output fails to compile).
     JavaFileObject expectedOutput =
         forSourceString(
             "Example",
@@ -695,21 +692,18 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
             import java.util.Map;
 
             class Example<U> {
-              class Inner {}
+              class Inner<V> {}
 
               boolean test(Object o) {
                 return String.class.isInstance(o)
-                    || List<?>.class.isInstance(o)
-                    || Map.Entry<?, ?>.class.isInstance(o)
-                    || Example<?>.Inner.class.isInstance(o)
-                    || List<?>[].class.isInstance(o);
+                    || List.class.isInstance(o)
+                    || Map.Entry.class.isInstance(o)
+                    || Example.Inner.class.isInstance(o)
+                    || List[].class.isInstance(o);
               }
             }
             """);
-    JavaFileObject transformedInput =
-        CodeTransformerTestHelper.create(transformer).transform(input);
-    assertThat(transformedInput.getCharContent(false).toString())
-        .isEqualTo(expectedOutput.getCharContent(false).toString());
+    expectTransforms(transformer, input, expectedOutput);
   }
 
   @Test

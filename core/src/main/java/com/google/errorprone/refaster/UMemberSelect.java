@@ -25,7 +25,12 @@ import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.tree.TreeVisitor;
 import com.sun.tools.javac.code.Symbol;
+import com.sun.tools.javac.tree.JCTree.JCAnnotatedType;
+import com.sun.tools.javac.tree.JCTree.JCArrayTypeTree;
 import com.sun.tools.javac.tree.JCTree.JCExpression;
+import com.sun.tools.javac.tree.JCTree.JCFieldAccess;
+import com.sun.tools.javac.tree.JCTree.JCTypeApply;
+import com.sun.tools.javac.tree.TreeMaker;
 import org.jspecify.annotations.Nullable;
 
 /// [UTree] version of [MemberSelectTree].
@@ -129,7 +134,21 @@ public abstract class UMemberSelect extends UExpression implements MemberSelectT
     if (expression.toString().equals(CONVERT_TO_IDENT)) {
       return inliner.maker().Ident(getIdentifier().inline(inliner));
     }
+    if (getIdentifier().contentEquals("class")) {
+      expression = rawType(expression, inliner.maker());
+    }
     // TODO(lowasser): consider inlining this.foo() as foo()
-    return inliner.maker().Select(getExpression().inline(inliner), getIdentifier().inline(inliner));
+    return inliner.maker().Select(expression, getIdentifier().inline(inliner));
+  }
+
+  /// Removes type arguments and annotations, which class literals don't support.
+  private static JCExpression rawType(JCExpression type, TreeMaker maker) {
+    return switch (type) {
+      case JCAnnotatedType annotated -> rawType(annotated.underlyingType, maker);
+      case JCTypeApply parameterized -> rawType(parameterized.clazz, maker);
+      case JCArrayTypeTree array -> maker.TypeArray(rawType(array.elemtype, maker));
+      case JCFieldAccess select -> maker.Select(rawType(select.selected, maker), select.name);
+      default -> type;
+    };
   }
 }

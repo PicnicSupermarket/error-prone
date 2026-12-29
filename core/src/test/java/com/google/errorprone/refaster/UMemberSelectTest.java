@@ -51,9 +51,8 @@ public class UMemberSelectTest extends AbstractUTreeTest {
   @Test
   public void inlineClassStripsTypeArguments() throws CouldNotResolveImportException {
     UType type = mock(UType.class);
-    // TODO(b/583393246): should be "List.class"
     assertInlines(
-        "List<String>.class",
+        "List.class",
         UMemberSelect.create(
             UTypeApply.create(
                 UClassIdent.create("java.util.List"), UClassIdent.create("java.lang.String")),
@@ -72,10 +71,8 @@ public class UMemberSelectTest extends AbstractUTreeTest {
 
     bind(key, TypeWithExpression.create(Symtab.instance(context).objectType, outerInner));
     JCFieldAccess inlinedOuterInner = (JCFieldAccess) typeVarClass.inline(inliner);
-    // TODO(b/583393246): should be "Outer.Inner.class"
-    assertThat(inlinedOuterInner.toString()).isEqualTo("Outer<?>.Inner.class");
-    // TODO(b/583393246): should be isNotSameInstanceAs(outerInner)
-    assertThat(inlinedOuterInner.selected).isSameInstanceAs(outerInner);
+    assertThat(inlinedOuterInner.toString()).isEqualTo("Outer.Inner.class");
+    assertThat(inlinedOuterInner.selected).isNotSameInstanceAs(outerInner);
 
     JCExpression annotatedArray =
         maker.TypeArray(
@@ -83,8 +80,7 @@ public class UMemberSelectTest extends AbstractUTreeTest {
                 List.of(maker.Annotation(maker.Ident(names.fromString("Nullable")), List.nil())),
                 maker.TypeApply(maker.Ident(names.fromString("List")), List.of(wildcard))));
     bind(key, TypeWithExpression.create(Symtab.instance(context).objectType, annotatedArray));
-    // TODO(b/583393246): should be "List[].class"
-    assertInlines("@Nullable List<?>[].class", typeVarClass);
+    assertInlines("List[].class", typeVarClass);
   }
 
   @Test
