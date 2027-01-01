@@ -24,7 +24,6 @@ import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.util.TreeScanner;
 import com.sun.tools.javac.tree.JCTree.JCExpression;
-import com.sun.tools.javac.util.Names;
 import org.jspecify.annotations.Nullable;
 
 /// Free identifier that can be bound to any expression of the appropriate type.
@@ -62,16 +61,9 @@ public abstract class UFreeIdent extends UIdent {
   }
 
   @Override
-  public Choice<Unifier> visitIdentifier(IdentifierTree node, Unifier unifier) {
-    Names names = Names.instance(unifier.getContext());
-    return node.getName().equals(names._super)
-        ? Choice.<Unifier>none()
-        : defaultAction(node, unifier);
-  }
-
-  @Override
   protected Choice<Unifier> defaultAction(Tree target, Unifier unifier) {
-    if (target instanceof JCExpression expression) {
+    // `super` and `Outer.super` can't be used as a value.
+    if (target instanceof JCExpression expression && !ASTHelpers.isSuper(expression)) {
 
       JCExpression currentBinding = unifier.getBinding(key());
 

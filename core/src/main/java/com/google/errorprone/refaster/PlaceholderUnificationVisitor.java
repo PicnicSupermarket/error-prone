@@ -60,9 +60,12 @@ import com.sun.source.tree.UnaryTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.tree.WhileLoopTree;
 import com.sun.source.util.SimpleTreeVisitor;
+import com.sun.tools.javac.code.Symbol;
+import com.sun.tools.javac.code.Symbol.VarSymbol;
 import com.sun.tools.javac.code.Types;
 import com.sun.tools.javac.tree.JCTree;
 import com.sun.tools.javac.tree.JCTree.JCArrayAccess;
+import com.sun.tools.javac.tree.JCTree.JCArrayTypeTree;
 import com.sun.tools.javac.tree.JCTree.JCAssign;
 import com.sun.tools.javac.tree.JCTree.JCAssignOp;
 import com.sun.tools.javac.tree.JCTree.JCBinary;
@@ -87,6 +90,7 @@ import com.sun.tools.javac.tree.JCTree.JCModifiers;
 import com.sun.tools.javac.tree.JCTree.JCNewArray;
 import com.sun.tools.javac.tree.JCTree.JCNewClass;
 import com.sun.tools.javac.tree.JCTree.JCParens;
+import com.sun.tools.javac.tree.JCTree.JCPrimitiveTypeTree;
 import com.sun.tools.javac.tree.JCTree.JCReturn;
 import com.sun.tools.javac.tree.JCTree.JCStatement;
 import com.sun.tools.javac.tree.JCTree.JCSwitch;
@@ -98,6 +102,7 @@ import com.sun.tools.javac.tree.JCTree.JCUnary;
 import com.sun.tools.javac.tree.JCTree.JCVariableDecl;
 import com.sun.tools.javac.tree.JCTree.JCWhileLoop;
 import com.sun.tools.javac.tree.JCTree.Tag;
+import com.sun.tools.javac.tree.TreeInfo;
 import com.sun.tools.javac.tree.TreeMaker;
 import com.sun.tools.javac.util.List;
 import com.sun.tools.javac.util.Name;
@@ -147,9 +152,21 @@ abstract class PlaceholderUnificationVisitor
   /// then the `Choice` will contain any ways this tree can be unified with `arg1`, `arg2`, or the
   /// other arguments.
   Choice<State<PlaceholderParamIdent>> tryBindArguments(ExpressionTree node, State<?> state) {
+    if (!isValue((JCExpression) node)) {
+      return Choice.none();
+    }
     return Choice.from(arguments().entrySet())
         .flatMap((Map.Entry<UVariableDecl, UExpression> entry) ->
             unifyParam(entry.getKey(), entry.getValue(), node, state.fork()));
+  }
+
+  /// Returns whether `expression` has a value, unlike e.g. the `foo.bar` in `foo.bar()`, or a type
+  /// or package name.
+  private static boolean isValue(JCExpression expression) {
+    Symbol symbol = TreeInfo.symbol(expression);
+    return symbol == null
+        ? !(expression instanceof JCPrimitiveTypeTree || expression instanceof JCArrayTypeTree)
+        : symbol instanceof VarSymbol || expression instanceof JCMemberReference;
   }
 
   private Choice<State<PlaceholderParamIdent>> unifyParam(

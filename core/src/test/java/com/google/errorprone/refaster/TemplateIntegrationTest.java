@@ -564,6 +564,134 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
   }
 
   @Test
+  public void placeholderArgumentOnlyBindsToValues() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "PlaceholderArgumentTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+
+                abstract class PlaceholderArgumentTemplate<T> {
+                  @Placeholder
+                  abstract String getString(T t);
+
+                  @BeforeTemplate
+                  String before(T value) {
+                    return getString(value).toString();
+                  }
+
+                  @AfterTemplate
+                  String after(T value) {
+                    return getString(value) + value;
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              void test(String s) {
+                String methodSelect = s.trim().toString();
+                String typeName = String.valueOf(1).toString();
+                String packageName = java.lang.String.valueOf(2).toString();
+                String primitiveType = int.class.getName().toString();
+                String arrayType = String[].class.getName().toString();
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              void test(String s) {
+                String methodSelect = s.trim() + s;
+                String typeName = String.valueOf(1) + 1;
+                String packageName = java.lang.String.valueOf(2) + 2;
+                String primitiveType = int.class.getName() + int.class;
+                String arrayType = String[].class.getName() + String[].class;
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
+
+  @Test
+  public void nestedPlaceholderWithMethodReferenceArgument() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "NestedPlaceholderTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+                import java.util.function.Function;
+
+                abstract class NestedPlaceholderTemplate {
+                  @Placeholder
+                  abstract String outer(String string);
+
+                  @Placeholder
+                  abstract String inner(Function<String, String> function);
+
+                  @BeforeTemplate
+                  String before(Function<String, String> function) {
+                    return outer(inner(function)).toString();
+                  }
+
+                  @AfterTemplate
+                  String after(Function<String, String> function) {
+                    return outer(inner(function));
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            import java.util.function.Function;
+
+            class Example {
+              String test() {
+                return apply(String::trim).strip().toString();
+              }
+
+              String apply(Function<String, String> function) {
+                return function.apply("foo");
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            import java.util.function.Function;
+
+            class Example {
+              String test() {
+                return apply(String::trim).strip();
+              }
+
+              String apply(Function<String, String> function) {
+                return function.apply("foo");
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
+
+  @Test
   public void applyToSubtreeChecksEnclosingClass() {
     JavaFileObject template =
         forResource(String.format("%s/SuppressWarningsTemplate.java", TEMPLATE_DIR));
@@ -1448,5 +1576,47 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
               }
             }
             """));
+  }
+
+  @Test
+  public void superIsNotAValue() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "ToStringTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import java.util.Objects;
+
+                class ToStringTemplate {
+                  @BeforeTemplate
+                  String before(Object object) {
+                    return object.toString();
+                  }
+
+                  @AfterTemplate
+                  String after(Object object) {
+                    return Objects.toString(object);
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              String unqualified() {
+                return super.toString();
+              }
+
+              String qualified() {
+                return Example.super.toString();
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, input);
   }
 }
