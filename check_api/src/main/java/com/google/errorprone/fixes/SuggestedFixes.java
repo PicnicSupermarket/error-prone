@@ -33,6 +33,7 @@ import static com.google.errorprone.util.ASTHelpers.isRecord;
 import static com.sun.tools.javac.code.TypeTag.CLASS;
 import static com.sun.tools.javac.util.Position.NOPOS;
 import static java.lang.Math.max;
+import static java.lang.Math.min;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toCollection;
@@ -57,6 +58,7 @@ import com.google.errorprone.apply.SourceFile;
 import com.google.errorprone.fixes.SuggestedFixes.FixCompiler.Result;
 import com.google.errorprone.util.ASTHelpers;
 import com.google.errorprone.util.ErrorProneComment;
+import com.google.errorprone.util.ErrorProneComment.ErrorProneCommentStyle;
 import com.google.errorprone.util.ErrorProneToken;
 import com.google.errorprone.util.ErrorProneTokens;
 import com.google.errorprone.util.FindIdentifiers;
@@ -1745,83 +1747,63 @@ public final class SuggestedFixes {
       TreePath path, String replacement, VisitorState state) {
     Tree tree = path.getLeaf();
     Tree parent = path.getParentPath().getLeaf();
-    if (!(parent instanceof ClassTree classTree)) {
+    if (!(parent instanceof ClassTree classTree)
+        || (tree instanceof VariableTree && isRecord(getSymbol(tree)))) {
       return SuggestedFix.replace(tree, replacement);
     }
-    Tree previousMember = null;
-    int startTokenization;
+    int startPos = getStartPosition(tree);
+    int endPos = state.getEndPosition(tree);
+    int startTokenization = getStartPosition(classTree);
+    int previousCodeEnd = startPos;
     for (Tree member : classTree.getMembers()) {
-      if (member instanceof MethodTree methodTree
-          && ASTHelpers.isGeneratedConstructor(methodTree)) {
-        continue;
-      }
-      if (member instanceof VariableTree && isRecord(getSymbol(member))) {
-        continue;
-      }
       if (member.equals(tree)) {
         break;
       }
-      if (!hasExplicitSource(member, state)) {
-        continue;
+      if (hasExplicitSource(member, state)) {
+        startTokenization = state.getEndPosition(member);
+        previousCodeEnd = startTokenization;
       }
-      previousMember = member;
     }
-    if (previousMember != null) {
-      startTokenization = state.getEndPosition(previousMember);
-    } else if (state.getEndPosition(classTree.getModifiers()) == Position.NOPOS) {
-      startTokenization = getStartPosition(classTree);
-    } else {
-      startTokenization = state.getEndPosition(classTree.getModifiers());
+    // Skip code before the tree that isn't part of the previous member, such as the class header or
+    // the semicolon after enum constants.
+    for (ErrorProneToken token :
+        state.getOffsetTokens(min(startTokenization, startPos), startPos)) {
+      if (token.kind() == TokenKind.LBRACE || token.kind() == TokenKind.SEMI) {
+        previousCodeEnd = token.endPos();
+      }
     }
-    List<ErrorProneToken> tokens =
-        state.getOffsetTokens(startTokenization, state.getEndPosition(tree));
-    if (previousMember == null) {
-      tokens = getTokensAfterOpeningBrace(tokens);
+    ErrorProneToken firstToken = state.getOffsetTokens(previousCodeEnd, endPos).getFirst();
+    if (firstToken.comments().isEmpty()) {
+      return SuggestedFix.replace(firstToken.pos(), endPos, replacement);
     }
-    // There can be a lingering semi as the last token of the previous member in enums, e.g.:
-    // enum {
-    //  A, B, C; <-- extra semi
-    //  int deletingThisVariable;
-    // }
-    // Treat this as morally part of the previous member.
-    if (!tokens.isEmpty() && tokens.getFirst().kind() == TokenKind.SEMI) {
-      tokens = tokens.subList(1, tokens.size());
-    }
-    if (tokens.isEmpty()) {
-      return SuggestedFix.replace(tree, replacement);
-    }
-    if (tokens.getFirst().comments().isEmpty()) {
-      return SuggestedFix.replace(tokens.getFirst().pos(), state.getEndPosition(tree), replacement);
+    // This can happen for desugared expressions like `int a, b;`.
+    if (startPos < previousCodeEnd) {
+      return SuggestedFix.emptyFix();
     }
     ImmutableList<ErrorProneComment> comments =
         ImmutableList.sortedCopyOf(
             Comparator.<ErrorProneComment>comparingInt(c -> c.getSourcePos(0)).reversed(),
-            tokens.getFirst().comments());
-    int startPos = getStartPosition(tree);
-    // This can happen for desugared expressions like `int a, b;`.
-    if (startPos < startTokenization) {
-      return SuggestedFix.emptyFix();
-    }
-    // Delete backwards for comments which are not separated from our target by a blank line.
+            firstToken.comments());
+    // Delete backwards for comments which are not separated from our target by a blank line or, if
+    // they trail the preceding code, a newline. Javadoc always belongs to the code after it.
     CharSequence sourceCode = state.getSourceCode();
+    startPos = firstToken.pos();
     for (ErrorProneComment comment : comments) {
+      int commentPos = comment.getSourcePos(0);
       int endOfCommentPos = comment.getSourcePos(comment.getText().length() - 1);
-      CharSequence stringBetweenComments = sourceCode.subSequence(endOfCommentPos, startPos);
-      if (stringBetweenComments.chars().filter(c -> c == '\n').count() > 1) {
+      boolean isTrailing =
+          comment.getStyle() != ErrorProneCommentStyle.JAVADOC_BLOCK
+              && countNewlines(sourceCode, previousCodeEnd, commentPos) == 0;
+      if (countNewlines(sourceCode, endOfCommentPos, startPos) > (isTrailing ? 0 : 1)) {
         break;
       }
-      startPos = comment.getSourcePos(0);
+      startPos = commentPos;
     }
-    return SuggestedFix.replace(startPos, state.getEndPosition(tree), replacement);
+    return SuggestedFix.replace(startPos, endPos, replacement);
   }
 
-  private static List<ErrorProneToken> getTokensAfterOpeningBrace(List<ErrorProneToken> tokens) {
-    for (int i = 0; i < tokens.size() - 1; ++i) {
-      if (tokens.get(i).kind() == TokenKind.LBRACE) {
-        return tokens.subList(i + 1, tokens.size());
-      }
-    }
-    return ImmutableList.of();
+  private static long countNewlines(CharSequence sourceCode, int start, int end) {
+    return sourceCode.subSequence(start, end).chars().filter(c -> c == '\n').count();
   }
 
   /// Casts the given `expressionTree` to `toType`, adding parentheses if necessary.

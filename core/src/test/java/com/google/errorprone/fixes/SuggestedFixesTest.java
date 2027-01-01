@@ -69,6 +69,7 @@ import com.sun.source.tree.Tree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.DocTreePath;
 import com.sun.source.util.DocTreePathScanner;
+import com.sun.source.util.TreePath;
 import com.sun.tools.javac.api.JavacTrees;
 import com.sun.tools.javac.code.Type;
 import com.sun.tools.javac.file.JavacFileManager;
@@ -3450,6 +3451,32 @@ public class Test {
               }
             }
             """)
+        .doTest();
+  }
+
+  /** Test checker that changes the type of record components to {@code long}. */
+  @BugPattern(summary = "Test checker", severity = ERROR)
+  public static final class LongRecordComponentChecker extends BugChecker
+      implements ClassTreeMatcher {
+    @Override
+    public Description matchClass(ClassTree tree, VisitorState state) {
+      SuggestedFix.Builder fix = SuggestedFix.builder();
+      for (Tree member : tree.getMembers()) {
+        if (member instanceof VariableTree component) {
+          fix.merge(
+              SuggestedFixes.replaceIncludingComments(
+                  new TreePath(state.getPath(), component), "long " + component.getName(), state));
+        }
+      }
+      return describeMatch(tree, fix.build());
+    }
+  }
+
+  @Test
+  public void replaceIncludingComments_recordComponents() {
+    BugCheckerRefactoringTestHelper.newInstance(LongRecordComponentChecker.class, getClass())
+        .addInputLines("Test.java", "record Test(int a, int b) {}")
+        .addOutputLines("Test.java", "record Test(long a, long b) {}")
         .doTest();
   }
 }

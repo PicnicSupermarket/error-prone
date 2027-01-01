@@ -687,6 +687,35 @@ public class UnusedVariableTest {
   }
 
   @Test
+  public void removal_trailingCommentWithoutBlankLine() {
+    refactoringHelper
+        .addInputLines(
+            "Test.java",
+            """
+            @SuppressWarnings({"foo", "bar"})
+            public class Test { // foo
+              private static final int A = 1;
+              public static final int B = 2; // bar
+              // baz
+              private static final int C = 3;
+              public static final int D = 4; /* qux */ private static final int E = 5;
+            }
+            """)
+        .addOutputLines(
+            "Test.java",
+            """
+            @SuppressWarnings({"foo", "bar"})
+            public class Test { // foo
+
+              public static final int B = 2; // bar
+
+              public static final int D = 4;
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
   public void removal_javadocAndSingleLines() {
     refactoringHelper
         .addInputLines(
@@ -727,6 +756,92 @@ public class UnusedVariableTest {
             """
             @SuppressWarnings("foo" /* { */)
             public class Test {}
+            """)
+        .doTest();
+  }
+
+  @Test
+  public void removal_javadocOnSameLineAsPrecedingCode() {
+    refactoringHelper
+        .addInputLines(
+            "Test.java",
+            """
+            public class Test { /** Comment for a field */
+              private static final int A = 1;
+              public static final int B = 2; /** Comment for a field */
+              private static final int C = 3;
+            }
+            """)
+        .addOutputLines(
+            "Test.java",
+            """
+            public class Test {
+              public static final int B = 2;
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
+  public void removal_implicitClass() {
+    refactoringHelper
+        .addInputLines(
+            "Test.java",
+            """
+            private int[] foo = {1};
+
+            void main() {}
+            """)
+        .addOutputLines(
+            "Test.java",
+            """
+            void main() {}
+            """)
+        .setArgs("--enable-preview", "--release", Integer.toString(Runtime.version().feature()))
+        .doTest();
+  }
+
+  @Test
+  public void removal_enumConstantsWithTrailingComma() {
+    refactoringHelper
+        .addInputLines(
+            "Test.java",
+            """
+            public enum Test {
+              A,
+              B, // foo
+              ;
+
+              private static final int C = 1;
+            }
+            """)
+        .addOutputLines(
+            "Test.java",
+            """
+            public enum Test {
+              A,
+              B, // foo
+              ;
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
+  public void removal_recordWithBracesInHeader() {
+    refactoringHelper
+        .addInputLines(
+            "Test.java",
+            """
+            public record Test(@SuppressWarnings({"foo", "bar"}) int a) {
+              /** Comment for a field */
+              private static final int B = 1;
+            }
+            """)
+        .addOutputLines(
+            "Test.java",
+            """
+            public record Test(@SuppressWarnings({"foo", "bar"}) int a) {}
             """)
         .doTest();
   }
