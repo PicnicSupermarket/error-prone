@@ -412,16 +412,16 @@ abstract class PlaceholderUnificationVisitor
 
   @Override
   public Choice<State<JCNewClass>> visitNewClass(NewClassTree node, State<?> state) {
-    if (node.getEnclosingExpression() != null
-        || (node.getTypeArguments() != null && !node.getTypeArguments().isEmpty())
-        || node.getClassBody() != null) {
+    if (node.getClassBody() != null) {
       return Choice.none();
     }
     return chooseSubtrees(
         state,
+        s -> unifyExpression(node.getEnclosingExpression(), s),
         s -> unifyExpression(node.getIdentifier(), s),
         s -> unifyExpressions(node.getArguments(), s),
-        (ident, args) -> maker().NewClass(null, null, ident, args, null));
+        (enclosing, ident, args) ->
+            maker().NewClass(enclosing, ((JCNewClass) node).getTypeArguments(), ident, args, null));
   }
 
   @Override

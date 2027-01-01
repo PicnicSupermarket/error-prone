@@ -1449,4 +1449,74 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
             }
             """));
   }
+
+  @Test
+  public void placeholderWithNewExpression() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "StripTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+
+                abstract class StripTemplate {
+                  @Placeholder
+                  abstract boolean test(String string);
+
+                  @BeforeTemplate
+                  boolean before(String string) {
+                    return test(string.trim()) == true;
+                  }
+
+                  @AfterTemplate
+                  boolean after(String string) {
+                    return test(string.strip());
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              class Inner {
+                <T> Inner(T value) {}
+              }
+
+              Example(String s) {}
+
+              void test(Example e, String s) {
+                boolean typeArguments = (new <String>Inner(s.trim()).equals(e)) == true;
+                boolean enclosing = (e.new Inner(s.trim()).equals(e)) == true;
+                boolean both = (new Example(s.trim()).new <String>Inner(s.trim()).equals(e)) == true;
+                boolean unsupported = (new Object() {}.equals(s.trim())) == true;
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              class Inner {
+                <T> Inner(T value) {}
+              }
+
+              Example(String s) {}
+
+              void test(Example e, String s) {
+                boolean typeArguments = (new <String>Inner(s.strip()).equals(e));
+                boolean enclosing = (e.new Inner(s.strip()).equals(e));
+                boolean both = (new Example(s.strip()).new <String>Inner(s.strip()).equals(e));
+                boolean unsupported = (new Object() {}.equals(s.trim())) == true;
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
 }
