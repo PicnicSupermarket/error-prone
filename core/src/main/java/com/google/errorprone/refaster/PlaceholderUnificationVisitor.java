@@ -407,7 +407,7 @@ abstract class PlaceholderUnificationVisitor
     return chooseSubtrees(
         state,
         s -> unifyExpression(node.getExpression(), s),
-        expr -> maker().TypeTest(expr, (JCTree) node.getType()));
+        expr -> maker().TypeTest(expr, ((JCInstanceOf) node).pattern));
   }
 
   @Override

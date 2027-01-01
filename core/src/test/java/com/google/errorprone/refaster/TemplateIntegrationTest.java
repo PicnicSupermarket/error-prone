@@ -1449,4 +1449,70 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
             }
             """));
   }
+
+  @Test
+  public void placeholderWithInstanceOfPattern() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "StripTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+
+                abstract class StripTemplate {
+                  @Placeholder
+                  abstract boolean test(String string);
+
+                  @BeforeTemplate
+                  boolean before(String string) {
+                    return test(string.trim()) == true;
+                  }
+
+                  @AfterTemplate
+                  boolean after(String string) {
+                    return test(string.strip());
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              record Pair(Object left, Object right) {}
+
+              void test(Object o, String t) {
+                boolean type = (o instanceof String && t.trim().isEmpty()) == true;
+                boolean binding = (o instanceof String s && s.equals(t.trim())) == true;
+                boolean modifier = (o instanceof final String s && s.equals(t.trim())) == true;
+                boolean record =
+                    (o instanceof Pair(Pair(String s, var l), var r) && s.equals(t.trim())) == true;
+                boolean expression = ((Object) t.trim() instanceof String s && s.isEmpty()) == true;
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              record Pair(Object left, Object right) {}
+
+              void test(Object o, String t) {
+                boolean type = (o instanceof String && t.strip().isEmpty());
+                boolean binding = (o instanceof String s && s.equals(t.strip()));
+                boolean modifier = (o instanceof final String s && s.equals(t.strip()));
+                boolean record =
+                    (o instanceof Pair(Pair(String s, var l), var r) && s.equals(t.strip()));
+                boolean expression = ((Object) t.strip() instanceof String s && s.isEmpty());
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
 }
