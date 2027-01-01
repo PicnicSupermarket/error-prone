@@ -16,6 +16,7 @@
 
 package com.google.errorprone.util;
 
+import com.sun.source.tree.AssignmentTree;
 import com.sun.source.tree.CompoundAssignmentTree;
 import com.sun.source.tree.ExpressionTree;
 import com.sun.source.tree.MethodInvocationTree;
@@ -31,7 +32,7 @@ import com.sun.tools.javac.tree.JCTree.JCUnary;
 /// expressions that could possibly change the state of a program.
 ///
 /// - Any function call: toString(), hashCode(), setX(value), etc.
-/// - Unary expression: i += 1, i++, --j
+/// - Assignment, increment or decrement: i = 1, i += 1, i++, --j
 /// - New expression: new SomeClass()
 ///
 /// Everything besides the above examples is considered side-effect free.
@@ -53,6 +54,12 @@ public final class SideEffectAnalysis extends TreeScanner<Void, Void> {
     SideEffectAnalysis analyzer = new SideEffectAnalysis();
     expression.accept(analyzer, null);
     return analyzer.hasSideEffect;
+  }
+
+  @Override
+  public Void visitAssignment(AssignmentTree tree, Void unused) {
+    hasSideEffect = true;
+    return null;
   }
 
   @Override

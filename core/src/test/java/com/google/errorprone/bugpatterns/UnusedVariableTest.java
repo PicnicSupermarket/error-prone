@@ -975,6 +975,109 @@ public class UnusedVariableTest {
   }
 
   @Test
+  public void variableRemovingSideEffects_branchWithoutBraces() {
+    refactoringHelper
+        .addInputLines(
+            "Test.java",
+            """
+            class Test {
+              void test(boolean b) {
+                int foo = 0;
+                if (b) foo = bar();
+                b = false;
+              }
+
+              int bar() {
+                return 1;
+              }
+            }
+            """)
+        .addOutputLines(
+            "Test.java",
+            """
+            class Test {
+              void test(boolean b) {
+
+                if (b) {}
+                b = false;
+              }
+
+              int bar() {
+                return 1;
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
+  public void variableKeepingSideEffects_assignment() {
+    refactoringHelper
+        .addInputLines(
+            "Test.java",
+            """
+            class Test {
+              int test(int used) {
+                int foo = used = 1;
+                foo = used = 2;
+                foo = (used = 3);
+                foo += (used = 4);
+                return used;
+              }
+            }
+            """)
+        .addOutputLines(
+            "Test.java",
+            """
+            class Test {
+              int test(int used) {
+                used = 1;
+                used = 2;
+                used = 3;
+                used = 4;
+                return used;
+              }
+            }
+            """)
+        .setFixChooser(FixChoosers.SECOND)
+        .doTest();
+  }
+
+  @Test
+  public void variableKeepingSideEffects_nestedUsage() {
+    refactoringHelper
+        .addInputLines(
+            "Test.java",
+            """
+            class Test {
+              private String foo = "";
+
+              void test() {
+                foo +=
+                    new Object() {
+                      void reset() {
+                        foo = null;
+                      }
+                    };
+              }
+            }
+            """)
+        .addOutputLines(
+            "Test.java",
+            """
+            class Test {
+
+              void test() {
+                new Object() {
+                  void reset() {}
+                };
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
   public void variableKeepingSideEffects_forCanIgnoreReturnValue() {
     refactoringHelper
         .addInputLines(

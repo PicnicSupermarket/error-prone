@@ -41,6 +41,7 @@ import static com.google.errorprone.util.ASTHelpers.isAbstract;
 import static com.google.errorprone.util.ASTHelpers.isRecord;
 import static com.google.errorprone.util.ASTHelpers.isStatic;
 import static com.google.errorprone.util.ASTHelpers.isSubtype;
+import static com.google.errorprone.util.ASTHelpers.stripParentheses;
 import static com.google.errorprone.util.AnnotationNames.AFTER_TEMPLATE_ANNOTATION;
 import static com.google.errorprone.util.AnnotationNames.BEFORE_TEMPLATE_ANNOTATION;
 import static com.google.errorprone.util.AnnotationNames.CAN_IGNORE_RETURN_VALUE_ANNOTATION;
@@ -534,10 +535,7 @@ public final class UnusedVariable extends BugChecker implements CompilationUnitT
             // If it's a compound assignment, there's no reason we'd want to remove the expression,
             // so don't set `encounteredSideEffects` based on this usage.
             SuggestedFix replacement =
-                SuggestedFix.replace(
-                    getStartPosition(tree),
-                    getStartPosition(compoundAssignmentTree.getExpression()),
-                    "");
+                keepOnlyExpression(tree, compoundAssignmentTree.getExpression(), state);
             keepSideEffectsFix.merge(replacement);
             removeSideEffectsFix.merge(replacement);
             continue;
@@ -549,8 +547,8 @@ public final class UnusedVariable extends BugChecker implements CompilationUnitT
             if (isCallToCanIgnoreReturnValueMethod(expression, state)) {
               preferToKeepSideEffects = true;
             }
-            keepSideEffectsFix.replace(getStartPosition(tree), getStartPosition(expression), "");
-            removeSideEffectsFix.replace(statement, "");
+            keepSideEffectsFix.merge(keepOnlyExpression(tree, expression, state));
+            removeSideEffectsFix.replace(statement, needsBlock(usagePath) ? "{}" : "");
             continue;
           }
         }
@@ -570,6 +568,18 @@ public final class UnusedVariable extends BugChecker implements CompilationUnitT
        */
       return ImmutableList.of(keepSideEffectsFix.build());
     }
+  }
+
+  /// Replaces an assignment by its right-hand side, without any enclosing parentheses, as a
+  /// parenthesized expression isn't a valid statement. Leaves the right-hand side itself untouched,
+  /// as it may contain other usages to fix.
+  private static SuggestedFix keepOnlyExpression(
+      ExpressionTree assignment, ExpressionTree expression, VisitorState state) {
+    ExpressionTree stripped = stripParentheses(expression);
+    return SuggestedFix.builder()
+        .replace(getStartPosition(assignment), getStartPosition(stripped), "")
+        .replace(state.getEndPosition(stripped), state.getEndPosition(assignment), "")
+        .build();
   }
 
   private static boolean isCallToCanIgnoreReturnValueMethod(

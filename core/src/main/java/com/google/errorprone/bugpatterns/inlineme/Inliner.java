@@ -408,21 +408,14 @@ public final class Inliner extends BugChecker
     return false;
   }
 
-  // SideEffectAnalysis.hasSideEffect does not flag plain assignments (e.g. `x = 1`) or switch
-  // expressions (which can throw checked exceptions or run side effects via try-with-resources,
-  // loops, etc.).
+  // SideEffectAnalysis.hasSideEffect does not flag switch expressions (which can throw checked
+  // exceptions or run side effects via try-with-resources, loops, etc.).
   private static boolean mayHaveSideEffect(ExpressionTree expression) {
     if (hasSideEffect(expression)) {
       return true;
     }
     AtomicBoolean found = new AtomicBoolean(false);
     new TreeScanner<Void, Void>() {
-      @Override
-      public Void visitAssignment(AssignmentTree tree, Void unused) {
-        found.set(true);
-        return null;
-      }
-
       @Override
       public Void visitSwitchExpression(SwitchExpressionTree tree, Void unused) {
         found.set(true);

@@ -318,6 +318,41 @@ public final class ModifiedButNotUsedTest {
   }
 
   @Test
+  public void assignmentSideEffect() {
+    refactoringHelper
+        .addInputLines(
+            "Test.java",
+            """
+            import java.util.ArrayList;
+            import java.util.List;
+
+            class Test {
+              int foo(int x) {
+                List<Integer> list = new ArrayList<>();
+                list.add(x = 1);
+                return x;
+              }
+            }
+            """)
+        .addOutputLines(
+            "Test.java",
+            """
+            import java.util.ArrayList;
+            import java.util.List;
+
+            class Test {
+              int foo(int x) {
+
+                x = 1;
+                return x;
+              }
+            }
+            """)
+        .setFixChooser(FixChoosers.SECOND)
+        .doTest();
+  }
+
+  @Test
   public void protoNegative() {
     compilationHelper
         .addSourceLines(
