@@ -437,6 +437,16 @@ public abstract class Template<M extends TemplateMatch> implements Serializable 
     }
 
     @Override
+    public void print(Object object) throws IOException {
+      if (object instanceof JCExpression expression) {
+        // Pretty.visitCase prints guards using `toString()`.
+        printExpr(expression);
+      } else {
+        super.print(object);
+      }
+    }
+
+    @Override
     public void printStat(JCTree tree) throws IOException {
       if (tree instanceof JCExpressionStatement jCExpressionStatement
           && jCExpressionStatement.getExpression() instanceof JCMethodInvocation invocation) {

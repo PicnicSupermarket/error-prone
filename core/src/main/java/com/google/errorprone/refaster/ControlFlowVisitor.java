@@ -42,6 +42,7 @@ import com.sun.source.tree.ThrowTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.tree.TryTree;
 import com.sun.source.tree.WhileLoopTree;
+import com.sun.source.tree.YieldTree;
 import com.sun.source.util.SimpleTreeVisitor;
 import java.util.HashSet;
 import java.util.Set;
@@ -309,5 +310,10 @@ public final class ControlFlowVisitor extends SimpleTreeVisitor<Result, BreakCon
   @Override
   public Result visitThrow(ThrowTree node, BreakContext cxt) {
     return ALWAYS_RETURNS;
+  }
+
+  @Override
+  public Result visitYield(YieldTree node, BreakContext cxt) {
+    return MAY_BREAK_OR_RETURN;
   }
 }

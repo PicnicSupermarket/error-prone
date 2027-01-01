@@ -49,6 +49,7 @@ import com.sun.source.tree.NewClassTree;
 import com.sun.source.tree.ParenthesizedTree;
 import com.sun.source.tree.ReturnTree;
 import com.sun.source.tree.StatementTree;
+import com.sun.source.tree.SwitchExpressionTree;
 import com.sun.source.tree.SwitchTree;
 import com.sun.source.tree.SynchronizedTree;
 import com.sun.source.tree.ThrowTree;
@@ -59,7 +60,9 @@ import com.sun.source.tree.TypeCastTree;
 import com.sun.source.tree.UnaryTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.tree.WhileLoopTree;
+import com.sun.source.tree.YieldTree;
 import com.sun.source.util.SimpleTreeVisitor;
+import com.sun.tools.javac.code.Symtab;
 import com.sun.tools.javac.code.Types;
 import com.sun.tools.javac.tree.JCTree;
 import com.sun.tools.javac.tree.JCTree.JCArrayAccess;
@@ -90,6 +93,7 @@ import com.sun.tools.javac.tree.JCTree.JCParens;
 import com.sun.tools.javac.tree.JCTree.JCReturn;
 import com.sun.tools.javac.tree.JCTree.JCStatement;
 import com.sun.tools.javac.tree.JCTree.JCSwitch;
+import com.sun.tools.javac.tree.JCTree.JCSwitchExpression;
 import com.sun.tools.javac.tree.JCTree.JCSynchronized;
 import com.sun.tools.javac.tree.JCTree.JCThrow;
 import com.sun.tools.javac.tree.JCTree.JCTry;
@@ -97,6 +101,7 @@ import com.sun.tools.javac.tree.JCTree.JCTypeCast;
 import com.sun.tools.javac.tree.JCTree.JCUnary;
 import com.sun.tools.javac.tree.JCTree.JCVariableDecl;
 import com.sun.tools.javac.tree.JCTree.JCWhileLoop;
+import com.sun.tools.javac.tree.JCTree.JCYield;
 import com.sun.tools.javac.tree.JCTree.Tag;
 import com.sun.tools.javac.tree.TreeMaker;
 import com.sun.tools.javac.util.List;
@@ -194,6 +199,8 @@ abstract class PlaceholderUnificationVisitor
   static boolean equivalentExprs(Unifier unifier, JCExpression expr1, JCExpression expr2) {
     return expr1.type != null
         && expr2.type != null
+        // Prior to JDK 24, `isSameType` rejects the type of `var` in record patterns.
+        && expr1.type.tsym != Symtab.instance(unifier.getContext()).unknownSymbol
         && Types.instance(unifier.getContext()).isSameType(expr2.type, expr1.type)
         && expr2.toString().equals(expr1.toString());
   }
@@ -604,6 +611,26 @@ abstract class PlaceholderUnificationVisitor
   }
 
   @Override
+  public Choice<State<JCSwitchExpression>> visitSwitchExpression(
+      SwitchExpressionTree node, State<?> state) {
+    return chooseSubtrees(
+            state,
+            s -> unifyExpression(node.getExpression(), s),
+            s -> unify(node.getCases(), s),
+            (expr, cases) -> maker().SwitchExpression(expr, List.convert(JCCase.class, cases)))
+        // Keep the original if it contains no placeholder arguments, so that its source is reused.
+        .map(s ->
+            s.seenParameters().size() == state.seenParameters().size()
+                ? s.withResult((JCSwitchExpression) node)
+                : s);
+  }
+
+  @Override
+  public Choice<State<JCYield>> visitYield(YieldTree node, State<?> state) {
+    return chooseSubtrees(state, s -> unifyExpression(node.getValue(), s), maker()::Yield);
+  }
+
+  @Override
   public Choice<State<JCCase>> visitCase(CaseTree node, State<?> state) {
     return chooseSubtrees(
         state,
@@ -617,7 +644,14 @@ abstract class PlaceholderUnificationVisitor
                     node.getCaseKind(),
                     List.convert(JCCaseLabel.class, labels),
                     guard,
-                    stmts,
+                    // Arrow cases have a body instead of statements, but `Pretty` needs the latter.
+                    // Unlike javac, don't wrap values in a `yield`, as that would be printed.
+                    body == null
+                        ? stmts
+                        : List.of(
+                            body instanceof JCExpression value
+                                ? maker().Exec(value)
+                                : (JCStatement) body),
                     body));
   }
 

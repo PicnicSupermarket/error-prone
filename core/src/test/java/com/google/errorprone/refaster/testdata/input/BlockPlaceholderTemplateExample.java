@@ -72,4 +72,18 @@ public class BlockPlaceholderTemplateExample {
       }
     }
   }
+
+  public int negativeExample3(int i) throws IOException { // changes control flow
+    return switch (i) {
+      case 1 -> {
+        InputStream stream = new FileInputStream("foo.bar");
+        try {
+          yield ByteStreams.toByteArray(stream).length;
+        } finally {
+          stream.close();
+        }
+      }
+      default -> 0;
+    };
+  }
 }

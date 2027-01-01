@@ -1449,4 +1449,230 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
             }
             """));
   }
+
+  @Test
+  public void placeholderWithArrowSwitchStatement() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "PlaceholderWithArrowSwitchStatement",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+
+                abstract class PlaceholderWithArrowSwitchStatement {
+                  @Placeholder
+                  abstract boolean test(String string);
+
+                  @BeforeTemplate
+                  boolean before(String string) {
+                    System.out.println(string);
+                    return test(string.trim());
+                  }
+
+                  @AfterTemplate
+                  boolean after(String string) {
+                    System.out.println(string);
+                    return test(string.strip());
+                  }
+                }
+                """));
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              record Pair(Object first, Object second) {}
+
+              boolean example(Object object, String string) {
+                System.out.println(string);
+                switch (object) {
+                  case Integer i when switch (i) {
+                        case 1 -> true;
+                        default -> false;
+                      } ->
+                      System.out.println(string.trim());
+                  case Pair(String first, Pair(var second, Object third)) -> {
+                    System.out.println(first + second + third);
+                    return string.trim().isEmpty();
+                  }
+                  case String s -> throw new IllegalArgumentException(s + string.trim());
+                  case null, default -> {}
+                }
+                switch (string.trim()) {
+                  case "a", "b" -> string.trim().length();
+                  default -> System.out.println(string.trim());
+                }
+                return string.trim().isEmpty();
+              }
+
+              boolean yieldIsNotReturn(int i, String string) {
+                return switch (i) {
+                  case 1 -> {
+                    System.out.println(string);
+                    yield string.trim().isEmpty();
+                  }
+                  default -> false;
+                };
+              }
+            }
+            """);
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              record Pair(Object first, Object second) {}
+
+              boolean example(Object object, String string) {
+                System.out.println(string);
+                switch (object) {
+                  case Integer i when switch (i) {
+                        case 1 -> true;
+                        default -> false;
+                      } ->
+                      System.out.println(string.strip());
+                  case Pair(String first, Pair(var second, Object third)) -> {
+                    System.out.println(first + second + third);
+                    return string.strip().isEmpty();
+                  }
+                  case String s -> throw new IllegalArgumentException(s + string.strip());
+                  case null, default -> {}
+                }
+                switch (string.strip()) {
+                  case "a", "b" -> string.strip().length();
+                  default -> System.out.println(string.strip());
+                }
+                return string.strip().isEmpty();
+              }
+
+              boolean yieldIsNotReturn(int i, String string) {
+                return switch (i) {
+                  case 1 -> {
+                    System.out.println(string);
+                    yield string.trim().isEmpty();
+                  }
+                  default -> false;
+                };
+              }
+            }
+            """);
+    expectTransforms(transformer, input, expectedOutput);
+  }
+
+  @Test
+  public void placeholderWithSwitchExpression() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "PlaceholderWithSwitchExpression",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+
+                abstract class PlaceholderWithSwitchExpression {
+                  @Placeholder
+                  abstract boolean test(String string);
+
+                  @BeforeTemplate
+                  boolean before(String string) {
+                    return test(string.trim()) == true;
+                  }
+
+                  @AfterTemplate
+                  boolean after(String string) {
+                    return test(string.strip());
+                  }
+                }
+                """));
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              record Pair(Object first, Object second) {}
+
+              boolean arrowCases(Object object, String string) {
+                return (switch (object) {
+                      case Integer i when i > string.trim().length() -> string.trim().isEmpty();
+                      case Pair(String first, Pair(var second, Object third)) -> {
+                        System.out.println(first + second + third);
+                        yield string.trim().isEmpty();
+                      }
+                      case String s -> throw new IllegalArgumentException(s + string.trim());
+                      case null, default ->
+                          switch (string.trim()) {
+                            case "a", "b" -> false;
+                            default -> string.trim().isEmpty();
+                          };
+                    })
+                    == true;
+              }
+
+              boolean colonCases(int i, String string) {
+                return (switch (i) {
+                      case 1, 2:
+                        yield string.trim().isEmpty();
+                      default:
+                        yield false;
+                    })
+                    == true;
+              }
+
+              boolean withoutPlaceholderArgument(int i, Object object, String string) {
+                return (string.trim().isEmpty()
+                        || switch (i) {
+                          case 1 -> object instanceof String s && s.isEmpty();
+                          default -> false;
+                        })
+                    == true;
+              }
+            }
+            """);
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              record Pair(Object first, Object second) {}
+
+              boolean arrowCases(Object object, String string) {
+                return (switch (object) {
+                      case Integer i when i > string.strip().length() -> string.strip().isEmpty();
+                      case Pair(String first, Pair(var second, Object third)) -> {
+                        System.out.println(first + second + third);
+                        yield string.strip().isEmpty();
+                      }
+                      case String s -> throw new IllegalArgumentException(s + string.strip());
+                      case null, default ->
+                          switch (string.strip()) {
+                            case "a", "b" -> false;
+                            default -> string.strip().isEmpty();
+                          };
+                    });
+              }
+
+              boolean colonCases(int i, String string) {
+                return (switch (i) {
+                      case 1, 2:
+                        yield string.strip().isEmpty();
+
+                      default:
+                        yield false;
+                    });
+              }
+
+              boolean withoutPlaceholderArgument(int i, Object object, String string) {
+                return (string.strip().isEmpty()
+                        || switch (i) {
+                          case 1 -> object instanceof String s && s.isEmpty();
+                          default -> false;
+                        });
+              }
+            }
+            """);
+    expectTransforms(transformer, input, expectedOutput);
+  }
 }
