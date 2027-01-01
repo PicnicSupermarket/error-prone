@@ -736,6 +736,72 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
   }
 
   @Test
+  public void unusedOptionalPlaceholderArgumentWithMatches() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "UnusedOptionalPlaceholderArgumentTemplate",
+                """
+                import com.google.errorprone.matchers.IsNonNullMatcher;
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Matches;
+                import com.google.errorprone.refaster.annotation.MayOptionallyUse;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+
+                abstract class UnusedOptionalPlaceholderArgumentTemplate {
+                  @Placeholder
+                  abstract String getString(
+                      String a, @MayOptionallyUse String b, @MayOptionallyUse String c);
+
+                  @Placeholder
+                  @Matches(IsNonNullMatcher.class)
+                  abstract String getNested(String a);
+
+                  @BeforeTemplate
+                  String before(
+                      String x,
+                      @Matches(IsNonNullMatcher.class) String y,
+                      String z,
+                      String other) {
+                    return getString(x, y, getNested(z)).concat(x).concat(other);
+                  }
+
+                  @AfterTemplate
+                  String after(String x, String y, String z, String other) {
+                    return getString(x, y, getNested(z)).concat(other);
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              void test(String s, String t) {
+                String s1 = (s + 1).concat(s).concat("foo");
+                String s2 = (s + t).concat(s).concat(t);
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              void test(String s, String t) {
+                String s1 = (s + 1).concat("foo");
+                String s2 = (s + t).concat(s).concat(t);
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
+
+  @Test
   public void applyToSubtreeChecksEnclosingClass() {
     JavaFileObject template =
         forResource(String.format("%s/SuppressWarningsTemplate.java", TEMPLATE_DIR));

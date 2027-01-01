@@ -18,6 +18,7 @@ import static com.google.common.base.MoreObjects.firstNonNull;
 
 import com.google.common.base.Preconditions;
 import com.google.common.collect.ImmutableList;
+import com.google.errorprone.refaster.UPlaceholderExpression.PlaceholderParamIdent;
 import com.google.errorprone.util.ASTHelpers;
 import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.Tree;
@@ -53,7 +54,26 @@ final class PlaceholderVerificationVisitor extends TreeScanner<Boolean, Unifier>
   }
 
   private boolean couldUnify(UExpression expr, Tree tree, Unifier unifier) {
-    return expr.unify(tree, unifier.forkSkippingEarlyTypeCheck()).findFirst().isPresent();
+    // Code in which an argument has been replaced isn't part of the compilation unit, so Matchers
+    // can't inspect its context. Its subtrees are still scanned.
+    return !containsReplacedArgument(tree)
+        && expr.unify(tree, unifier.forkSkippingEarlyTypeCheck()).findFirst().isPresent();
+  }
+
+  private static boolean containsReplacedArgument(Tree tree) {
+    return firstNonNull(
+        new TreeScanner<Boolean, Void>() {
+          @Override
+          public Boolean visitIdentifier(IdentifierTree node, Void unused) {
+            return node instanceof PlaceholderParamIdent;
+          }
+
+          @Override
+          public Boolean reduce(Boolean r1, Boolean r2) {
+            return firstNonNull(r1, false) || firstNonNull(r2, false);
+          }
+        }.scan(tree, null),
+        false);
   }
 
   @Override
