@@ -77,6 +77,7 @@ import com.sun.tools.javac.tree.JCTree.JCExpression;
 import com.sun.tools.javac.tree.JCTree.JCExpressionStatement;
 import com.sun.tools.javac.tree.JCTree.JCFieldAccess;
 import com.sun.tools.javac.tree.JCTree.JCForLoop;
+import com.sun.tools.javac.tree.JCTree.JCIdent;
 import com.sun.tools.javac.tree.JCTree.JCIf;
 import com.sun.tools.javac.tree.JCTree.JCInstanceOf;
 import com.sun.tools.javac.tree.JCTree.JCLabeledStatement;
@@ -365,7 +366,16 @@ abstract class PlaceholderUnificationVisitor
         state,
         s -> unifyExpression(node.getMethodSelect(), s),
         s -> unifyExpressions(node.getArguments(), s),
-        (select, args) -> maker().Apply(null, select, args));
+        // For `<T>this(...)` and `<T>super(...)`, the source range of `this` and `super` includes
+        // the type arguments, so these are already printed as part of `select`.
+        (select, args) ->
+            maker()
+                .Apply(
+                    select instanceof JCIdent
+                        ? null
+                        : ((JCMethodInvocation) node).getTypeArguments(),
+                    select,
+                    args));
   }
 
   @Override

@@ -1449,4 +1449,134 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
             }
             """));
   }
+
+  @Test
+  public void placeholderWithTypeArguments() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "StripTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+
+                abstract class StripTemplate {
+                  @Placeholder
+                  abstract boolean test(String string);
+
+                  @BeforeTemplate
+                  boolean before(String string) {
+                    return test(string.trim()) == true;
+                  }
+
+                  @AfterTemplate
+                  boolean after(String string) {
+                    return test(string.strip());
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            import java.util.Collections;
+            import java.util.List;
+            import java.util.Optional;
+
+            class Example {
+              <T> boolean contains(List<T> list, T value) {
+                return list.contains(value);
+              }
+
+              void test(Example e, String s) {
+                boolean staticMethod = (Collections.<String>emptyList().contains(s.trim())) == true;
+                boolean instanceMethod = (e.<Object>contains(List.<Object>of(1), s.trim())) == true;
+                boolean argument = (Optional.<Object>of(s.trim()).orElse(1).equals(e)) == true;
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            import java.util.Collections;
+            import java.util.List;
+            import java.util.Optional;
+
+            class Example {
+              <T> boolean contains(List<T> list, T value) {
+                return list.contains(value);
+              }
+
+              void test(Example e, String s) {
+                boolean staticMethod = (Collections.<String>emptyList().contains(s.strip()));
+                boolean instanceMethod = (e.<Object>contains(List.<Object>of(1), s.strip()));
+                boolean argument = (Optional.<Object>of(s.strip()).orElse(1).equals(e));
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
+
+  @Test
+  public void placeholderWithConstructorCallTypeArguments() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "StripTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+
+                abstract class StripTemplate {
+                  @Placeholder
+                  abstract void run(String string);
+
+                  @BeforeTemplate
+                  void before(String string) {
+                    run(string.trim());
+                    System.gc();
+                  }
+
+                  @AfterTemplate
+                  void after(String string) {
+                    run(string.strip());
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              <T> Example(T value, int i) {}
+
+              Example(String s) {
+                <Object>this(s.trim(), 1);
+                System.gc();
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              <T> Example(T value, int i) {}
+
+              Example(String s) {
+                <Object>this(s.strip(), 1);
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
 }
