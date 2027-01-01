@@ -20,13 +20,19 @@ import static com.google.errorprone.refaster.Unifier.unifications;
 
 import com.google.auto.value.AutoValue;
 import com.google.common.collect.ImmutableMap;
+import com.google.errorprone.VisitorState;
 import com.google.errorprone.util.ASTHelpers;
+import com.google.errorprone.util.FindIdentifiers;
+import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.tree.TreeVisitor;
 import com.sun.source.util.TreePath;
+import com.sun.tools.javac.code.Kinds.KindSelector;
 import com.sun.tools.javac.code.Symbol;
+import com.sun.tools.javac.code.Symbol.ClassSymbol;
 import com.sun.tools.javac.tree.JCTree.JCExpression;
+import com.sun.tools.javac.tree.TreeMaker;
 import org.jspecify.annotations.Nullable;
 
 /// [UTree] version of [MemberSelectTree].
@@ -81,11 +87,43 @@ public abstract class UMemberSelect extends UExpression implements MemberSelectT
   private Choice<Unifier> unifyImplicitReceiver(
       IdentifierTree ident, Symbol member, Unifier unifier) {
     TreePath path = unifier.getPath(ident);
-    JCExpression receiver = unifier.thisExpression(member.owner.type);
+    JCExpression receiver = implicitReceiver(path, member, unifier);
     // The receiver isn't part of the compilation unit, so provide its path to any matchers.
     return getExpression()
         .unify(receiver, unifier.forkWithPath(path != null ? new TreePath(path, receiver) : null))
         .map(success -> success.forkWithPath(unifier.currentPath()));
+  }
+
+  /// Returns the `this` or `Outer.this` expression through which an unqualified `member` is
+  /// accessed. If the enclosing class is anonymous, then the latter isn't valid source code.
+  private static JCExpression implicitReceiver(
+      @Nullable TreePath path, Symbol member, Unifier unifier) {
+    ClassTree enclosingClass =
+        path != null ? ASTHelpers.findEnclosingNode(path, ClassTree.class) : null;
+    ClassSymbol innermostClass =
+        enclosingClass != null ? ASTHelpers.getSymbol(enclosingClass) : null;
+    ClassSymbol receiverClass = innermostClass;
+    while (receiverClass != null && !member.isMemberOf(receiverClass, unifier.types())) {
+      receiverClass = ASTHelpers.enclosingClass(receiverClass);
+    }
+    if (receiverClass == null) {
+      return unifier.thisExpression(member.owner.type);
+    }
+    JCExpression thisExpression = unifier.thisExpression(receiverClass.type);
+    if (receiverClass == innermostClass) {
+      return thisExpression;
+    }
+    VisitorState state = VisitorState.createForUtilityPurposes(unifier.getContext()).withPath(path);
+    Symbol classInScope =
+        FindIdentifiers.findIdent(
+            receiverClass.getSimpleName().toString(), state, KindSelector.TYP);
+    TreeMaker treeMaker = TreeMaker.instance(unifier.getContext());
+    // Local classes aren't found, but don't have a qualified name either.
+    JCExpression className =
+        classInScope == null || classInScope == receiverClass
+            ? treeMaker.Ident(receiverClass)
+            : treeMaker.QualIdent(receiverClass);
+    return treeMaker.Select(className, ASTHelpers.getSymbol(thisExpression));
   }
 
   @Override

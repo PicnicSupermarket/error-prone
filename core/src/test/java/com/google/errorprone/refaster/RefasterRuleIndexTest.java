@@ -343,6 +343,57 @@ public final class RefasterRuleIndexTest extends CompilerBasedTest {
   }
 
   @Test
+  public void implicitReceiverOfAnonymousClass_parity() {
+    ImmutableList<RefasterRule<?, ?>> rules =
+        extractRules(
+            forSourceLines(
+                "AnonymousReceiverTemplates",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                public class AnonymousReceiverTemplates {
+                  static class ReceiverUsed {
+                    @BeforeTemplate boolean before(Thread t) {
+                      return t.isInterrupted();
+                    }
+                    @AfterTemplate boolean after(Thread t) {
+                      return t.isAlive();
+                    }
+                  }
+                  static class ReceiverUnused {
+                    @BeforeTemplate boolean before(Thread t) {
+                      return t.isInterrupted();
+                    }
+                    @AfterTemplate boolean after() {
+                      return false;
+                    }
+                  }
+                }
+                """));
+
+    JavaFileObject target =
+        forSourceLines(
+            "AnonymousReceiverTarget",
+            """
+            public class AnonymousReceiverTarget {
+              Object run() {
+                return new Thread() {
+                  Object nested() {
+                    return new Object() {
+                      // There's no expression that refers to the enclosing `Thread`.
+                      boolean field = isInterrupted();
+                    };
+                  }
+                };
+              }
+            }
+            """);
+
+    ImmutableList<RecordedMatch> matches = assertIndexedMatchesBaseline(rules, target);
+    assertThat(Iterables.transform(matches, RecordedMatch::ruleIndex)).containsExactly(1);
+  }
+
+  @Test
   public void suppressWarningsAndSubtreePaths_parity() {
     ImmutableList<RefasterRule<?, ?>> rules =
         extractRules(

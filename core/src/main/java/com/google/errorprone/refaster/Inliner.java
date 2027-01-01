@@ -168,6 +168,10 @@ public final class Inliner {
         @Override
         public JCExpression visitClassType(ClassType type, Inliner inliner) {
           ClassSymbol classSym = (ClassSymbol) type.tsym;
+          if (classSym.isAnonymous()) {
+            // An anonymous class has no name, so use the type that it extends or implements.
+            return visit(inliner.types().directSupertypes(type).last(), inliner);
+          }
           JCExpression classExpr =
               inliner
                   .importPolicy()

@@ -1119,6 +1119,9 @@ public final class RefasterRuleIndex<K> {
               continue matchLoop;
             }
           }
+          if (RefasterScanner.requiresAnonymousReceiver(rule, match)) {
+            continue matchLoop;
+          }
           listener.accept(item.key, RefasterScanner.buildDescription(rule, match));
         }
       } catch (RuntimeException | Error e) {

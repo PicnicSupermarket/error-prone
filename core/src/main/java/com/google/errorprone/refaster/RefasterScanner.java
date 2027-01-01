@@ -37,9 +37,12 @@ import com.sun.source.tree.WhileLoopTree;
 import com.sun.source.util.SimpleTreeVisitor;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreeScanner;
+import com.sun.tools.javac.code.Symbol.ClassSymbol;
 import com.sun.tools.javac.tree.JCTree;
 import com.sun.tools.javac.tree.JCTree.JCCompilationUnit;
+import com.sun.tools.javac.tree.JCTree.JCFieldAccess;
 import com.sun.tools.javac.tree.JCTree.JCStatement;
+import com.sun.tools.javac.tree.TreeInfo;
 import com.sun.tools.javac.tree.TreeMaker;
 import com.sun.tools.javac.util.Context;
 import com.sun.tools.javac.util.ListBuffer;
@@ -118,10 +121,25 @@ abstract class RefasterScanner<M extends TemplateMatch, T extends Template<M>>
             continue matchLoop;
           }
         }
+        if (requiresAnonymousReceiver(rule(), match)) {
+          continue matchLoop;
+        }
         listener().onDescribed(buildDescription(rule(), match));
       }
     }
     return super.scan(tree, context);
+  }
+
+  /// Returns whether the replacement needs the implicit receiver of a member of an enclosing
+  /// anonymous class, which can't be referred to explicitly.
+  static boolean requiresAnonymousReceiver(RefasterRule<?, ?> rule, TemplateMatch match) {
+    return rule.afterTemplates().stream()
+        .flatMap(template -> template.expressionArgumentTypes().keySet().stream())
+        .map(name -> match.getUnifier().getBinding(new UFreeIdent.Key(name)))
+        .anyMatch(argument ->
+            argument instanceof JCFieldAccess select
+                && TreeInfo.symbol(select.selected) instanceof ClassSymbol enclosingClass
+                && enclosingClass.isAnonymous());
   }
 
   static <M extends TemplateMatch, T extends Template<M>> Description buildDescription(

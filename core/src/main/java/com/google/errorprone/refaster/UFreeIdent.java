@@ -24,6 +24,8 @@ import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.util.TreeScanner;
 import com.sun.tools.javac.tree.JCTree.JCExpression;
+import com.sun.tools.javac.tree.JCTree.JCFieldAccess;
+import com.sun.tools.javac.tree.TreeInfo;
 import com.sun.tools.javac.util.Names;
 import org.jspecify.annotations.Nullable;
 
@@ -94,6 +96,16 @@ public abstract class UFreeIdent extends UIdent {
       } else if (currentBinding == null) {
         unifier.putBinding(key(), expression);
         return Choice.of(unifier);
+      } else if (isThis(currentBinding, unifier) && isThis(expression, unifier)) {
+        // The meaning of `this` depends on the location, so compare the classes referred to.
+        if (currentBinding.type.tsym != expression.type.tsym) {
+          return Choice.none();
+        }
+        if (expression instanceof JCFieldAccess) {
+          // Unlike `this`, `Outer.this` has the same meaning inside a nested class.
+          unifier.replaceBinding(key(), expression);
+        }
+        return Choice.of(unifier);
       } else if (currentBinding.toString().equals(expression.toString())) {
         // TODO(lowasser): try checking types here in a way that doesn't reject
         // different wildcard captures
@@ -102,6 +114,11 @@ public abstract class UFreeIdent extends UIdent {
       }
     }
     return Choice.none();
+  }
+
+  /// Returns whether `expression` is a `this` or `Outer.this` expression.
+  private static boolean isThis(JCExpression expression, Unifier unifier) {
+    return TreeInfo.name(expression) == Names.instance(unifier.getContext())._this;
   }
 
   @Override

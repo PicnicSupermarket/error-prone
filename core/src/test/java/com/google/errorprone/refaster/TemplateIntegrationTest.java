@@ -624,6 +624,278 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
   }
 
   @Test
+  public void implicitReceiverOfEnclosingClass() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "ThreadGetNameTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+
+                class ThreadGetNameTemplate {
+                  @BeforeTemplate
+                  String before(Thread t) {
+                    return t.getName();
+                  }
+
+                  @AfterTemplate
+                  String after(Thread t) {
+                    return t.toString();
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            package com.example;
+
+            class Example extends Thread {
+              class Inner {
+                String inner() {
+                  return getName();
+                }
+              }
+
+              class Shadowing<Example> {
+                String field = getName();
+              }
+
+              Object anonymousEnclosingClass() {
+                return new Thread() {
+                  String direct() {
+                    return getName();
+                  }
+
+                  Object nested() {
+                    return new Object() {
+                      // The anonymous class can't be referenced here.
+                      String field = getName();
+                    };
+                  }
+                };
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            package com.example;
+
+            class Example extends Thread {
+              class Inner {
+                String inner() {
+                  return Example.this.toString();
+                }
+              }
+
+              class Shadowing<Example> {
+                String field = com.example.Example.this.toString();
+              }
+
+              Object anonymousEnclosingClass() {
+                return new Thread() {
+                  String direct() {
+                    return this.toString();
+                  }
+
+                  Object nested() {
+                    return new Object() {
+                      // The anonymous class can't be referenced here.
+                      String field = getName();
+                    };
+                  }
+                };
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
+
+  @Test
+  public void typeVariableBoundToAnonymousClass() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "TypeVariableTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import java.util.ArrayList;
+
+                class TypeVariableTemplate<T> {
+                  @BeforeTemplate
+                  int before(T t) {
+                    return t.hashCode();
+                  }
+
+                  @AfterTemplate
+                  int after() {
+                    return new ArrayList<T>().size();
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            import java.util.function.Supplier;
+
+            class Example {
+              Object ofClass() {
+                return new Thread() {
+                  int field = hashCode();
+                };
+              }
+
+              Object ofInterface() {
+                return new Supplier<String>() {
+                  int field = hashCode();
+
+                  @Override
+                  public String get() {
+                    return "";
+                  }
+                };
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            import java.util.ArrayList;
+            import java.util.function.Supplier;
+
+            class Example {
+              Object ofClass() {
+                return new Thread() {
+                  int field = new ArrayList<Thread>().size();
+                };
+              }
+
+              Object ofInterface() {
+                return new Supplier<String>() {
+                  int field = new ArrayList<Supplier<String>>().size();
+
+                  @Override
+                  public String get() {
+                    return "";
+                  }
+                };
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
+
+  @Test
+  public void receiverUsedInsideAnonymousClass() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "ReceiverInsideAnonymousClassTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import java.util.List;
+
+                class ReceiverInsideAnonymousClassTemplate {
+                  @BeforeTemplate
+                  List<?> before(Thread t) {
+                    return List.of(
+                        t.getName(),
+                        new Object() {
+                          @Override
+                          public String toString() {
+                            return t.getName();
+                          }
+                        });
+                  }
+
+                  @BeforeTemplate
+                  List<?> beforeThread(Thread t) {
+                    return List.of(
+                        t.getName(),
+                        new Thread() {
+                          @Override
+                          public String toString() {
+                            return t.getName();
+                          }
+                        });
+                  }
+
+                  @AfterTemplate
+                  List<?> after(Thread t) {
+                    return List.of(t);
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            import java.util.List;
+
+            class Example extends Thread {
+              void test() {
+                Object sameReceiver =
+                    List.of(
+                        getName(),
+                        new Object() {
+                          @Override
+                          public String toString() {
+                            return getName();
+                          }
+                        });
+                Object differentReceiver =
+                    List.of(
+                        getName(),
+                        new Thread() {
+                          @Override
+                          public String toString() {
+                            return getName();
+                          }
+                        });
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            import java.util.List;
+
+            class Example extends Thread {
+              void test() {
+                Object sameReceiver = List.of(Example.this);
+                Object differentReceiver =
+                    List.of(
+                        getName(),
+                        new Thread() {
+                          @Override
+                          public String toString() {
+                            return getName();
+                          }
+                        });
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
+
+  @Test
   public void applyToSubtreeChecksEnclosingClass() {
     JavaFileObject template =
         forResource(String.format("%s/SuppressWarningsTemplate.java", TEMPLATE_DIR));
