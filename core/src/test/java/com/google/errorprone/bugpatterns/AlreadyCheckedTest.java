@@ -576,6 +576,57 @@ public final class AlreadyCheckedTest {
   }
 
   @Test
+  public void clockDependentMethods_noFinding() {
+    helper
+        .addSourceLines(
+            "Test.java",
+            """
+            import java.time.Clock;
+            import java.time.Instant;
+            import java.time.chrono.ChronoLocalDate;
+            import java.time.chrono.Chronology;
+            import org.joda.time.DateTime;
+            import org.joda.time.Interval;
+            import org.joda.time.LocalDate;
+
+            class Test {
+              public void clock(Clock clock, Instant instant, long millis) {
+                if (instant.equals(clock.instant())) {
+                } else if (clock.millis() == millis) {
+                } else if (instant.equals(clock.instant())) {
+                } else if (clock.millis() == millis) {
+                }
+              }
+
+              public void chronology(Chronology chronology, ChronoLocalDate date) {
+                if (date.equals(chronology.dateNow())) {
+                } else if (date.equals(chronology.dateNow())) {
+                }
+              }
+
+              public void joda(DateTime time, Interval interval) {
+                if (time.isAfterNow()) {
+                } else if (time.isBeforeNow()) {
+                } else if (time.isEqualNow()) {
+                } else if (interval.containsNow()) {
+                } else if (time.isAfterNow()) {
+                } else if (time.isBeforeNow()) {
+                } else if (time.isEqualNow()) {
+                } else if (interval.containsNow()) {
+                }
+              }
+
+              public void jodaLocalDate(DateTime time, LocalDate date) {
+                if (time.equals(date.toDateTimeAtCurrentTime())) {
+                } else if (time.equals(date.toDateTimeAtCurrentTime())) {
+                }
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
   public void i3914() {
     helper
         .addSourceLines(

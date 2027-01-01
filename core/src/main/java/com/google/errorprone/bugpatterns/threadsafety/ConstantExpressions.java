@@ -75,6 +75,20 @@ import org.jspecify.annotations.Nullable;
 
 /// Helper for establishing whether expressions correspond to a constant expression.
 public final class ConstantExpressions {
+  /// Methods whose result depends on the current time.
+  private static final Matcher<ExpressionTree> CLOCK_DEPENDENT_METHODS =
+      anyOf(
+          staticMethod().anyClass().named("now"),
+          instanceMethod().onDescendantOf("java.time.Clock").namedAnyOf("instant", "millis"),
+          instanceMethod().onDescendantOf("java.time.chrono.Chronology").named("dateNow"),
+          instanceMethod()
+              .onDescendantOfAny(
+                  "org.joda.time.base.AbstractInstant", "org.joda.time.base.AbstractInterval")
+              .namedAnyOf("containsNow", "isAfterNow", "isBeforeNow", "isEqualNow"),
+          instanceMethod()
+              .onDescendantOf("org.joda.time.LocalDate")
+              .named("toDateTimeAtCurrentTime"));
+
   private final Matcher<ExpressionTree> pureMethods;
   private final Supplier<ThreadSafety> threadSafety;
 
@@ -85,10 +99,13 @@ public final class ConstantExpressions {
     this.pureMethods =
         considerAllMethodsPure
             ? anyMethod()
-            : anyOf(
-                basePureMethods,
-                instanceMethod()
-                    .onDescendantOfAny(wellKnownMutability.getKnownImmutableClasses().keySet()));
+            : allOf(
+                anyOf(
+                    basePureMethods,
+                    instanceMethod()
+                        .onDescendantOfAny(
+                            wellKnownMutability.getKnownImmutableClasses().keySet())),
+                not(CLOCK_DEPENDENT_METHODS));
     this.threadSafety =
         memoize(s ->
             ThreadSafety.builder()
@@ -436,24 +453,22 @@ public final class ConstantExpressions {
               .withParameters("long"),
           constructor().forClass("org.joda.time.Instant").withParameters("long"),
           constructor().forClass("org.joda.time.DateTime").withParameters("long"),
-          allOf(
-              staticMethod()
-                  .onClassAny(
-                      "java.time.LocalDate",
-                      "java.time.LocalDateTime",
-                      "java.time.LocalTime",
-                      "java.time.OffsetDateTime",
-                      "java.time.OffsetTime",
-                      "java.time.ZonedDateTime",
-                      "java.time.MonthDay"),
-              not(staticMethod().anyClass().named("now"))),
+          // TODO: `ZoneId.systemDefault()` and Joda-Time's `DateTimeZone.getDefault()` aren't
+          // strictly constant, as the default time zone can be changed at runtime.
           staticMethod()
               .onClassAny(
+                  "java.time.LocalDate",
+                  "java.time.LocalDateTime",
+                  "java.time.LocalTime",
+                  "java.time.MonthDay",
+                  "java.time.OffsetDateTime",
+                  "java.time.OffsetTime",
                   "java.time.Period",
                   "java.time.Year",
                   "java.time.YearMonth",
                   "java.time.ZoneId",
-                  "java.time.ZoneOffset"),
+                  "java.time.ZoneOffset",
+                  "java.time.ZonedDateTime"),
           instanceMethod().onDescendantOf("java.lang.String"),
           staticMethod()
               .onClassAny(

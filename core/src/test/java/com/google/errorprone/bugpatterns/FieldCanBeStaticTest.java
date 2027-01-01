@@ -88,15 +88,21 @@ public class FieldCanBeStaticTest {
   }
 
   @Test
-  public void instantWithNonPureMethod() {
+  public void nonPureMethods() {
     helper
         .addInputLines(
             "Test.java",
             """
             import java.time.Instant;
+            import java.time.Year;
+            import java.time.YearMonth;
+            import org.joda.time.LocalDate;
 
             class Test {
               private final Instant instant = Instant.now();
+              private final Year year = Year.now();
+              private final YearMonth yearMonth = YearMonth.now();
+              private final LocalDate jodaDate = LocalDate.now();
             }
             """)
         .expectUnchanged()
