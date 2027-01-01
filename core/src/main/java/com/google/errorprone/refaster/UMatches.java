@@ -157,14 +157,7 @@ abstract class UMatches extends UExpression {
     VisitorState shared = unifier.sharedVisitorState();
     VisitorState state =
         shared != null ? shared : VisitorState.createForUtilityPurposes(unifier.getContext());
-    TreePath basePath = unifier.currentPath();
-    TreePath path = null;
-    if (basePath != null) {
-      path = basePath.getLeaf() == target ? basePath : TreePath.getPath(basePath, target);
-    }
-    if (path == null) {
-      path = TreePath.getPath(unifier.compilationUnit(), target);
-    }
+    TreePath path = unifier.getPath(target);
     if (path != null) {
       state = state.withPath(path);
     }

@@ -22,6 +22,7 @@ import com.google.common.base.Function;
 import com.google.common.collect.ImmutableMap;
 import com.google.errorprone.VisitorState;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
+import com.sun.source.tree.Tree;
 import com.sun.source.util.TreePath;
 import com.sun.tools.javac.code.Symbol;
 import com.sun.tools.javac.code.Symbol.ClassSymbol;
@@ -187,6 +188,10 @@ public final class Unifier {
   /// Returns a `Unifier` containing all the bindings from this `Unifier`, but which can succeed or
   /// fail independently of this `Unifier`.
   public Unifier fork() {
+    return forkWithPath(currentPath);
+  }
+
+  Unifier forkWithPath(@Nullable TreePath path) {
     return new Unifier(
         context,
         bindings,
@@ -194,7 +199,7 @@ public final class Unifier {
         treeMaker,
         compilationUnit,
         matchContext,
-        currentPath,
+        path,
         expectedArgTypes,
         autoboxing,
         skipEarlyTypeCheck);
@@ -221,6 +226,12 @@ public final class Unifier {
 
   @Nullable TreePath currentPath() {
     return currentPath;
+  }
+
+  /// Returns the path to `tree`, or `null` if there is none.
+  @Nullable TreePath getPath(Tree tree) {
+    TreePath path = currentPath != null ? TreePath.getPath(currentPath, tree) : null;
+    return path != null ? path : TreePath.getPath(compilationUnit, tree);
   }
 
   @Nullable UType expectedArgType(String argName) {

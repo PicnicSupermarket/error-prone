@@ -24,6 +24,7 @@ import com.google.errorprone.util.ASTHelpers;
 import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.tree.TreeVisitor;
+import com.sun.source.util.TreePath;
 import com.sun.tools.javac.code.Symbol;
 import com.sun.tools.javac.tree.JCTree.JCExpression;
 import org.jspecify.annotations.Nullable;
@@ -69,13 +70,22 @@ public abstract class UMemberSelect extends UExpression implements MemberSelectT
         && sym.owner != null
         && sym.owner.type != null
         && sym.owner.type.isReference()) {
-      JCExpression thisIdent = unifier.thisExpression(sym.owner.type);
       return getIdentifier()
           .unify(ident.getName(), unifier)
-          .flatMap(unifications(getExpression(), thisIdent))
-          .flatMap(unifications(type(), sym.asType()));
+          .flatMap(unifications(type(), sym.asType()))
+          .flatMap(success -> unifyImplicitReceiver(ident, sym, success));
     }
     return Choice.none();
+  }
+
+  private Choice<Unifier> unifyImplicitReceiver(
+      IdentifierTree ident, Symbol member, Unifier unifier) {
+    TreePath path = unifier.getPath(ident);
+    JCExpression receiver = unifier.thisExpression(member.owner.type);
+    // The receiver isn't part of the compilation unit, so provide its path to any matchers.
+    return getExpression()
+        .unify(receiver, unifier.forkWithPath(path != null ? new TreePath(path, receiver) : null))
+        .map(success -> success.forkWithPath(unifier.currentPath()));
   }
 
   @Override

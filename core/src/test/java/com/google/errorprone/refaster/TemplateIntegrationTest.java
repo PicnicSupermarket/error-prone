@@ -564,6 +564,66 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
   }
 
   @Test
+  public void matchesOnImplicitReceiverReceivesPath() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "ReceiverWithMatchesTemplate",
+                """
+                import com.google.errorprone.matchers.IsNonNullMatcher;
+                import com.google.errorprone.refaster.IsInLoopMatcher;
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Matches;
+                import com.google.errorprone.refaster.annotation.NotMatches;
+
+                class ReceiverWithMatchesTemplate {
+                  @BeforeTemplate
+                  String before(
+                      @Matches(IsNonNullMatcher.class) @NotMatches(IsInLoopMatcher.class)
+                          Thread t) {
+                    return t.getName();
+                  }
+
+                  @AfterTemplate
+                  String after(Thread t) {
+                    return t.toString();
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            class Example extends Thread {
+              void test() {
+                String a = getName();
+                while (true) {
+                  String b = getName();
+                }
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            class Example extends Thread {
+              void test() {
+                String a = this.toString();
+                while (true) {
+                  String b = getName();
+                }
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
+
+  @Test
   public void applyToSubtreeChecksEnclosingClass() {
     JavaFileObject template =
         forResource(String.format("%s/SuppressWarningsTemplate.java", TEMPLATE_DIR));

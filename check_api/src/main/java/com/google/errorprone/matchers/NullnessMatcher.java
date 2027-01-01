@@ -20,6 +20,8 @@ import com.google.errorprone.VisitorState;
 import com.google.errorprone.dataflow.nullnesspropagation.Nullness;
 import com.sun.source.tree.ExpressionTree;
 import com.sun.source.util.TreePath;
+import com.sun.tools.javac.tree.JCTree;
+import com.sun.tools.javac.tree.TreeInfo;
 
 /// Matches an expression based on the result of the nullness dataflow analysis.
 public class NullnessMatcher implements Matcher<ExpressionTree> {
@@ -31,6 +33,10 @@ public class NullnessMatcher implements Matcher<ExpressionTree> {
 
   @Override
   public boolean matches(ExpressionTree expr, VisitorState state) {
+    if (TreeInfo.name((JCTree) expr) == state.getNames()._this) {
+      // This may be a synthetic expression, for which the analysis has no result.
+      return expectedNullnessValue == Nullness.NONNULL;
+    }
     TreePath exprPath = new TreePath(state.getPath(), expr);
     return state.getNullnessAnalysis().getNullness(exprPath, state.context)
         == expectedNullnessValue;
