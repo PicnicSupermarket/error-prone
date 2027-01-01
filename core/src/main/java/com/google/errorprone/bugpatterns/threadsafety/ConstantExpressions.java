@@ -419,7 +419,11 @@ public final class ConstantExpressions {
                   "com.google.common.collect.ImmutableSortedSet",
                   "com.google.common.collect.ImmutableTable",
                   "com.google.common.collect.Range"),
+          staticMethod().onClass("com.google.common.collect.Maps").named("immutableEntry"),
           staticMethod().onClass(GENERATED_MESSAGE),
+          allOf(
+              staticMethod().onClassAny("java.lang.Math", "java.lang.StrictMath"),
+              not(staticMethod().anyClass().named("random"))),
           staticMethod()
               .onClass("java.time.Duration")
               .namedAnyOf("ofNanos", "ofMillis", "ofSeconds", "ofMinutes", "ofHours", "ofDays")
@@ -455,6 +459,7 @@ public final class ConstantExpressions {
                   "java.time.ZoneId",
                   "java.time.ZoneOffset"),
           instanceMethod().onDescendantOf("java.lang.String"),
+          staticMethod().onClass("java.util.Map").named("entry"),
           staticMethod()
               .onClassAny(
                   "java.util.Optional",

@@ -576,6 +576,40 @@ public final class AlreadyCheckedTest {
   }
 
   @Test
+  public void pureStaticMethods() {
+    helper
+        .addSourceLines(
+            "Test.java",
+            """
+            import com.google.common.collect.Maps;
+            import java.util.Map;
+
+            class Test {
+              public void test(int a, int b) {
+                if (Math.floorMod(a, b) == 0) {
+                } else if (StrictMath.abs(a) == 1) {
+                } else if (Map.entry(a, 1).getKey() == 1) {
+                } else if (Maps.immutableEntry(a, 1).getKey() == 1) {
+                  // BUG: Diagnostic contains: false
+                } else if (Math.floorMod(a, b) == 0) {
+                  // BUG: Diagnostic contains: false
+                } else if (StrictMath.abs(a) == 1) {
+                }
+              }
+
+              public void random() {
+                if (Math.random() == 0) {
+                } else if (StrictMath.random() == 0) {
+                } else if (Math.random() == 0) {
+                } else if (StrictMath.random() == 0) {
+                }
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
   public void i3914() {
     helper
         .addSourceLines(
