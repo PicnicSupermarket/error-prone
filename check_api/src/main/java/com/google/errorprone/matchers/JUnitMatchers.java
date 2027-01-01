@@ -28,7 +28,6 @@ import static com.google.errorprone.matchers.Matchers.hasAnnotation;
 import static com.google.errorprone.matchers.Matchers.hasAnnotationOnAnyOverriddenMethod;
 import static com.google.errorprone.matchers.Matchers.hasAnnotationWithSimpleName;
 import static com.google.errorprone.matchers.Matchers.hasArgumentWithValue;
-import static com.google.errorprone.matchers.Matchers.hasMetaAnnotation;
 import static com.google.errorprone.matchers.Matchers.hasMethod;
 import static com.google.errorprone.matchers.Matchers.hasModifier;
 import static com.google.errorprone.matchers.Matchers.isSubtypeOf;
@@ -43,9 +42,11 @@ import static com.google.errorprone.matchers.Matchers.not;
 import static com.google.errorprone.suppliers.Suppliers.VOID_TYPE;
 import static com.google.errorprone.util.ASTHelpers.getSymbol;
 import static com.google.errorprone.util.ASTHelpers.streamSuperMethods;
+import static com.google.errorprone.util.MoreAnnotations.asElement;
 import static javax.lang.model.element.NestingKind.TOP_LEVEL;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import com.google.errorprone.ClassName;
 import com.google.errorprone.VisitorState;
 import com.google.errorprone.util.ASTHelpers;
@@ -57,6 +58,8 @@ import com.sun.tools.javac.code.Symbol;
 import com.sun.tools.javac.code.Symbol.MethodSymbol;
 import com.sun.tools.javac.code.Type;
 import com.sun.tools.javac.code.Type.ClassType;
+import java.util.HashSet;
+import java.util.Set;
 import javax.lang.model.element.Modifier;
 
 /// Matchers for code patterns which appear to be JUnit-based tests.
@@ -232,14 +235,26 @@ public final class JUnitMatchers {
           hasAnnotation(JUNIT4_TEST_ANNOTATION),
           hasAnnotation(JUNIT4_THEORY_ANNOTATION));
 
+  private static final ImmutableSet<String> JUNIT5_TEST_ANNOTATIONS =
+      ImmutableSet.of(
+          "org.junit.jupiter.api.Test",
+          "org.junit.jupiter.api.TestFactory",
+          "org.junit.jupiter.api.TestTemplate");
+
   /// Matches a JUnit 5 (Jupiter) test method.
   public static final Matcher<MethodTree> JUNIT5_TEST_METHOD =
       annotations(
           AT_LEAST_ONE,
-          anyOf(
-              isType(ClassName.of("org.junit.jupiter.api.Test")),
-              isType(ClassName.of("org.junit.jupiter.api.TestFactory")),
-              hasMetaAnnotation(ClassName.of("org.junit.jupiter.api.TestTemplate"))));
+          (AnnotationTree tree, VisitorState state) ->
+              isJunit5TestAnnotation(getSymbol(tree), new HashSet<>()));
+
+  // Like Jupiter, this also considers annotations that are indirectly meta-annotated.
+  private static boolean isJunit5TestAnnotation(Symbol annotation, Set<Symbol> visited) {
+    return JUNIT5_TEST_ANNOTATIONS.contains(annotation.getQualifiedName().toString())
+        || (visited.add(annotation)
+            && annotation.getAnnotationMirrors().stream()
+                .anyMatch(a -> isJunit5TestAnnotation(asElement(a), visited)));
+  }
 
   /// Matches a JUnit 5 (Jupiter) lifecycle method, i.e. a setup or teardown method.
   public static final Matcher<MethodTree> JUNIT5_LIFECYCLE_METHOD =

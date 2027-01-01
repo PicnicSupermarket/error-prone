@@ -283,10 +283,30 @@ public final class JUnitMatchersTest {
               // BUG: Diagnostic contains: [JUNIT5_TEST_METHOD, JUNIT5_TEST_OR_LIFECYCLE_METHOD]
               void parameterizedTest() {}
 
+              @org.junit.jupiter.api.TestTemplate
+              // BUG: Diagnostic contains: [JUNIT5_TEST_METHOD, JUNIT5_TEST_OR_LIFECYCLE_METHOD]
+              void testTemplate() {}
+
+              @ComposedTest
+              // BUG: Diagnostic contains: [JUNIT5_TEST_METHOD, JUNIT5_TEST_OR_LIFECYCLE_METHOD]
+              void composedTest() {}
+
+              @ComposedParameterizedTest
+              // BUG: Diagnostic contains: [JUNIT5_TEST_METHOD, JUNIT5_TEST_OR_LIFECYCLE_METHOD]
+              void composedParameterizedTest() {}
+
               @org.junit.Test
               public void junit4Test() {}
 
               void notATest() {}
+
+              @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+              @org.junit.jupiter.api.Test
+              @interface ComposedTest {}
+
+              @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+              @org.junit.jupiter.params.ParameterizedTest
+              @interface ComposedParameterizedTest {}
             }
             """)
         .doTest();
