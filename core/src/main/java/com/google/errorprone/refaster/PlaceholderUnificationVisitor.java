@@ -231,7 +231,11 @@ abstract class PlaceholderUnificationVisitor
     Choice<? extends State<? extends JCExpression>> tryBindArguments =
         tryBindArguments(node, state);
     if (!node.accept(FORBIDDEN_REFERENCE_VISITOR, state.unifier())) {
-      return tryBindArguments.concat((Choice) node.accept(this, state));
+      // Retain the original tree if it doesn't contain any arguments.
+      return tryBindArguments.concat(
+          (Choice)
+              node.accept(this, state)
+                  .map(s -> s.seenParameters() == state.seenParameters() ? s.withResult(node) : s));
     } else {
       return tryBindArguments;
     }

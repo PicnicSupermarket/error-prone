@@ -564,6 +564,178 @@ public class TemplateIntegrationTest extends CompilerBasedTest {
   }
 
   @Test
+  public void placeholderArgumentWithMatchesSharesParameterName() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "PlaceholderArgumentWithMatchesTemplate",
+                """
+                import com.google.errorprone.matchers.IsNonNullMatcher;
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Matches;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+
+                abstract class PlaceholderArgumentWithMatchesTemplate {
+                  @Placeholder
+                  abstract String getString(String t);
+
+                  @BeforeTemplate
+                  String before(@Matches(IsNonNullMatcher.class) String value) {
+                    return value.concat(getString(value));
+                  }
+
+                  @AfterTemplate
+                  String after(String value) {
+                    return getString(value);
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              void test() {
+                String t = "foo";
+                String s1 = t.concat(t.trim());
+                String s2 = t.trim().concat(t.trim().trim());
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              void test() {
+                String t = "foo";
+                String s1 = t.trim();
+                String s2 = t.trim().trim();
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
+
+  @Test
+  public void placeholderParameterSharesNameWithVariable() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "RepeatedPlaceholderTemplate",
+                """
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+                import java.util.List;
+
+                abstract class RepeatedPlaceholderTemplate {
+                  @Placeholder
+                  abstract String getString(String t);
+
+                  @BeforeTemplate
+                  List<String> before(String value) {
+                    return List.of(getString(value), getString(value));
+                  }
+
+                  @AfterTemplate
+                  List<String> after(String value) {
+                    return List.of(getString(value));
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            import java.util.List;
+
+            class Example {
+              void test(String s, String t) {
+                List<String> same = List.of(t + s, t + s);
+                List<String> different = List.of(t + s, s + s);
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            import java.util.List;
+
+            class Example {
+              void test(String s, String t) {
+                List<String> same = List.of(t + s);
+                List<String> different = List.of(t + s, s + s);
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
+
+  @Test
+  public void optionalPlaceholderArgumentWithMatches() throws IOException {
+    CodeTransformer transformer =
+        extractRefasterRule(
+            forSourceString(
+                "OptionalPlaceholderArgumentTemplate",
+                """
+                import com.google.errorprone.matchers.IsNonNullMatcher;
+                import com.google.errorprone.refaster.annotation.AfterTemplate;
+                import com.google.errorprone.refaster.annotation.BeforeTemplate;
+                import com.google.errorprone.refaster.annotation.Matches;
+                import com.google.errorprone.refaster.annotation.MayOptionallyUse;
+                import com.google.errorprone.refaster.annotation.Placeholder;
+
+                abstract class OptionalPlaceholderArgumentTemplate {
+                  @Placeholder
+                  abstract String getString(@MayOptionallyUse String t);
+
+                  @BeforeTemplate
+                  String before(@Matches(IsNonNullMatcher.class) String value) {
+                    return getString(value).toString();
+                  }
+
+                  @AfterTemplate
+                  String after(String value) {
+                    return getString(value);
+                  }
+                }
+                """));
+
+    JavaFileObject input =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              void test(String s) {
+                String a = s.trim().toString();
+              }
+            }
+            """);
+
+    JavaFileObject expectedOutput =
+        forSourceString(
+            "Example",
+            """
+            class Example {
+              void test(String s) {
+                String a = s.trim();
+              }
+            }
+            """);
+
+    expectTransforms(transformer, input, expectedOutput);
+  }
+
+  @Test
   public void applyToSubtreeChecksEnclosingClass() {
     JavaFileObject template =
         forResource(String.format("%s/SuppressWarningsTemplate.java", TEMPLATE_DIR));

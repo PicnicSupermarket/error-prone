@@ -64,7 +64,9 @@ public abstract class UPlaceholderExpression extends UExpression {
     final UVariableDecl param;
 
     PlaceholderParamIdent(UVariableDecl param, Context context) {
-      super(Names.instance(context).fromString(param.getName().contents()), null);
+      // Expressions are compared by their string representation, so use a name that can't occur in
+      // source code.
+      super(Names.instance(context).fromString("<" + param.getName().contents() + ">"), null);
       this.param = checkNotNull(param);
     }
   }
